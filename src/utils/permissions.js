@@ -40,7 +40,11 @@ export const PERMISSIONS = {
   VENDORS_SCREEN: 'vendors.screen',
   VENDORS_REGISTER: 'vendors.register',
   VENDOR_STOCK_VIEW: 'vendor_portal.stock_view',
-  VENDOR_STOCK_MANAGE: 'vendor_portal.stock_manage'
+  VENDOR_STOCK_MANAGE: 'vendor_portal.stock_manage',
+  VENDOR_REQUESTS_VIEW: 'vendor_requests.view',
+  VENDOR_REQUESTS_MANAGE: 'vendor_requests.manage',
+  VENDOR_PORTAL_REQUESTS_VIEW: 'vendor_portal.requests_view',
+  VENDOR_PORTAL_REQUESTS_RESPOND: 'vendor_portal.requests_respond'
 };
 
 export const ROLES = {

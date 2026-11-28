@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   Building2,
+  Handshake,
   ClipboardList,
   LayoutDashboard,
   Layers,
@@ -69,6 +70,23 @@ const groups = [
         label: 'Transfers',
         icon: ArrowLeftRight,
         permission: PERMISSIONS.LG_TRANSFERS_MANAGE
+      }
+    ]
+  },
+  {
+    label: 'Procurement',
+    items: [
+      {
+        to: '/lg/vendors',
+        label: 'Vendors',
+        icon: Handshake,
+        permission: PERMISSIONS.VENDORS_VIEW
+      },
+      {
+        to: '/lg/vendor-requests',
+        label: 'Vendor requests',
+        icon: ClipboardList,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
       }
     ]
   },

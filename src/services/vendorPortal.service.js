@@ -22,3 +22,15 @@ export const createStock = (payload) => post('/vendor/stock', payload);
 export const updateStock = (stockId, payload) => patch(`/vendor/stock/${stockId}`, payload);
 
 export const submitForScreening = () => post('/vendor/submit');
+
+export const listRequests = (params = {}) => get(`/vendor/requests${buildQuery(params)}`);
+
+export const getRequest = (requestId) => get(`/vendor/requests/${requestId}`);
+
+export const acceptRequest = (requestId) => post(`/vendor/requests/${requestId}/accept`);
+
+export const respondRequest = (requestId, payload) =>
+  post(`/vendor/requests/${requestId}/respond`, payload);
+
+export const declineRequest = (requestId, reason) =>
+  post(`/vendor/requests/${requestId}/decline`, { reason });

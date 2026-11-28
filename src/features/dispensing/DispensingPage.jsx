@@ -12,14 +12,14 @@ import {
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Input from '../../components/ui/Input.jsx';
-import AllocationPreview from './components/AllocationPreview.jsx';
+import AllocationPreview, { fefoPlan } from './components/AllocationPreview.jsx';
 import DispenseResult from './components/DispenseResult.jsx';
 import { dispense, listDispensing } from '../../services/dispensing.service.js';
 import { listDrugs } from '../../services/drugs.service.js';
 import { getDrugInventory } from '../../services/inventory.service.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { PERMISSIONS } from '../../utils/permissions.js';
-import { formatDateTime, formatQuantity } from '../../utils/format.js';
+import { formatCurrency, formatDateTime, formatQuantity } from '../../utils/format.js';
 
 const PAGE_SIZE = 10;
 let lineKey = 0;
@@ -105,6 +105,23 @@ export default function DispensingPage() {
   }, [drugs, search, pickedDrug]);
 
   const drugById = (drugId) => drugs.find((drug) => drug.id === drugId);
+
+  const linePricing = (drugId, quantityValue) => {
+    const { plan } = fefoPlan(batchesByDrug[drugId], Number(quantityValue) || 0);
+    const priced = plan.filter((entry) => entry.batch.sellingPrice !== null);
+    if (priced.length === 0) {
+      return { unitPrice: null, value: null, mixed: false };
+    }
+    const unitPrices = new Set(priced.map((entry) => Number(entry.batch.sellingPrice)));
+    return {
+      unitPrice: unitPrices.size === 1 ? [...unitPrices][0] : null,
+      value: priced.reduce(
+        (total, entry) => total + entry.take * Number(entry.batch.sellingPrice),
+        0
+      ),
+      mixed: unitPrices.size > 1
+    };
+  };
 
   const chooseDrug = (drug) => {
     setPickedDrugId(drug.id);
@@ -215,6 +232,10 @@ export default function DispensingPage() {
 
   const historyItems = history?.items || [];
   const historyPagination = history?.pagination;
+  const receiptTotal = lines.reduce(
+    (total, line) => total + (linePricing(line.drugId, line.quantity).value || 0),
+    0
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
@@ -376,6 +397,7 @@ export default function DispensingPage() {
               <ul className="divide-y divide-sand-100 rounded-xl border border-sand-200 bg-white">
                 {lines.map((line) => {
                   const drug = drugById(line.drugId);
+                  const pricing = linePricing(line.drugId, line.quantity);
                   return (
                     <li key={line.key} className="px-3 py-2.5">
                       <div className="flex items-start justify-between gap-3">
@@ -383,6 +405,11 @@ export default function DispensingPage() {
                           <p className="text-sm font-semibold text-primary-800">{drug?.name}</p>
                           <p className="text-[11px] text-primary-400">
                             {drug?.code} · {drug?.unitOfMeasure}
+                          </p>
+                          <p className="text-[11px] text-primary-500">
+                            {pricing.value === null
+                              ? 'No selling price on these batches yet'
+                              : `${pricing.mixed ? 'Price varies by batch' : `${formatCurrency(pricing.unitPrice)} each`} · ${formatCurrency(pricing.value)}`}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
@@ -417,7 +444,14 @@ export default function DispensingPage() {
             )}
           </div>
 
-          <div className="flex flex-col gap-2 border-t border-sand-200 pt-4 sm:flex-row-reverse">
+          <div className="flex items-center justify-between border-t border-sand-200 pt-4">
+            <span className="text-sm font-semibold text-primary-700">Receipt total</span>
+            <span className="text-base font-bold text-primary-900">
+              {formatCurrency(receiptTotal)}
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row-reverse">
             <Button type="submit" loading={submitting} className="sm:w-auto">
               <HandHeart className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Dispensing' : 'Dispense'}
@@ -477,6 +511,7 @@ export default function DispensingPage() {
                   </p>
                   <p className="text-[11px] text-primary-500">
                     {record.itemCount} line{record.itemCount === 1 ? '' : 's'}
+                    {record.totalValue > 0 ? ` · ${formatCurrency(record.totalValue)}` : ''}
                   </p>
                 </div>
               </li>

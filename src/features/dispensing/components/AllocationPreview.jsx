@@ -11,19 +11,10 @@ const sortForFefo = (batches) =>
     return left.batchNumber.localeCompare(right.batchNumber);
   });
 
-export default function AllocationPreview({ batches, quantity, unit }) {
+export const fefoPlan = (batches, quantity) => {
   const requested = Number(quantity) || 0;
   const usableBatches = sortForFefo((batches || []).filter((batch) => batch.isUsable));
   const available = usableBatches.reduce((total, batch) => total + Number(batch.quantity || 0), 0);
-
-  if (usableBatches.length === 0) {
-    return (
-      <p className="mt-2 rounded-lg bg-maroon-50 px-2.5 py-1.5 text-[11px] font-medium text-maroon-600">
-        No usable batches for this drug. Receive stock first.
-      </p>
-    );
-  }
-
   let remaining = requested;
   const plan = [];
 
@@ -38,7 +29,22 @@ export default function AllocationPreview({ batches, quantity, unit }) {
     }
   }
 
-  const short = requested > 0 && remaining > 0;
+  return { requested, usableBatches, available, plan, remaining, short: requested > 0 && remaining > 0 };
+};
+
+export default function AllocationPreview({ batches, quantity, unit }) {
+  const { requested, usableBatches, available, plan, remaining, short } = fefoPlan(
+    batches,
+    quantity
+  );
+
+  if (usableBatches.length === 0) {
+    return (
+      <p className="mt-2 rounded-lg bg-maroon-50 px-2.5 py-1.5 text-[11px] font-medium text-maroon-600">
+        No usable batches for this drug. Receive stock first.
+      </p>
+    );
+  }
 
   return (
     <div className="mt-2 space-y-1.5">

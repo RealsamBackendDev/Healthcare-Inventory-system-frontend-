@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { LogOut, Store } from 'lucide-react';
+import { NavLink } from 'react-router-dom';
+import { ClipboardList, LogOut, Store } from 'lucide-react';
 import BrandMark from '../../components/common/BrandMark.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import { initialsOf } from '../../utils/format.js';
 import { statusMeta } from '../vendors/vendorStatus.js';
+
+const links = [
+  { to: '/vendor', label: 'My stock', icon: Store, end: true },
+  { to: '/vendor/requests', label: 'Requests', icon: ClipboardList, end: false }
+];
 
 export default function VendorShell({ children }) {
   const { vendor, user, role, logout } = useAuth();
@@ -56,10 +62,28 @@ export default function VendorShell({ children }) {
       </header>
 
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
-        <div className="mb-4 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-maroon-500">
-          <Store className="h-3.5 w-3.5" aria-hidden="true" />
-          My stock
-        </div>
+        <nav className="mb-4 flex flex-wrap gap-2">
+          {links.map((link) => {
+            const Icon = link.icon;
+            return (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                end={link.end}
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] transition ${
+                    isActive
+                      ? 'border-maroon-200 bg-maroon-50 text-maroon-600'
+                      : 'border-sand-200 text-primary-500 hover:bg-primary-50'
+                  }`
+                }
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {link.label}
+              </NavLink>
+            );
+          })}
+        </nav>
         {children}
       </main>
     </div>

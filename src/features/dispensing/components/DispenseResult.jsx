@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { CheckCircle2 } from 'lucide-react';
-import { formatDate, formatQuantity } from '../../../utils/format.js';
+import { formatCurrency, formatDate, formatQuantity } from '../../../utils/format.js';
 
 const AUTO_DISMISS_MS = 7000;
 
@@ -57,14 +57,33 @@ export default function DispenseResult({ result, onDismiss }) {
               </p>
               <p className="text-xs text-primary-500">
                 Batch {allocation.batchNumber} · expiry {formatDate(allocation.expiryDate)}
+                {allocation.unitPrice === null
+                  ? ''
+                  : ` · ${formatCurrency(allocation.unitPrice)} each`}
               </p>
             </div>
-            <p className="shrink-0 text-sm font-bold text-primary-800">
-              -{formatQuantity(allocation.quantity)}
-            </p>
+            <div className="shrink-0 text-right">
+              <p className="text-sm font-bold text-primary-800">
+                -{formatQuantity(allocation.quantity)}
+              </p>
+              {allocation.sellingValue === null ? null : (
+                <p className="text-[11px] text-primary-500">
+                  {formatCurrency(allocation.sellingValue)}
+                </p>
+              )}
+            </div>
           </li>
         ))}
       </ul>
+
+      {result.totals ? (
+        <div className="mt-2 flex items-center justify-between rounded-xl bg-primary-50 px-3 py-2">
+          <span className="text-xs font-semibold text-primary-600">Receipt total</span>
+          <span className="text-sm font-bold text-primary-900">
+            {formatCurrency(result.totals.value)}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

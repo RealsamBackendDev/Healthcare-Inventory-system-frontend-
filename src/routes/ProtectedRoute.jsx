@@ -15,7 +15,8 @@ const LG_PAGE_PERMISSIONS = {
   '/lg/users': PERMISSIONS.USERS_MANAGE,
   '/lg/audit': PERMISSIONS.AUDIT_VIEW,
   '/lg/drugs': PERMISSIONS.DRUGS_VIEW,
-  '/lg/vendors': PERMISSIONS.VENDORS_VIEW
+  '/lg/vendors': PERMISSIONS.VENDORS_VIEW,
+  '/lg/vendor-requests': PERMISSIONS.VENDOR_REQUESTS_VIEW
 };
 
 export default function ProtectedRoute() {
