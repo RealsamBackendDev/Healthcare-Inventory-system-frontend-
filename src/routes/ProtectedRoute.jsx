@@ -14,7 +14,8 @@ const LG_PAGE_PERMISSIONS = {
   '/lg/centres': PERMISSIONS.ORGANISATIONS_MANAGE,
   '/lg/users': PERMISSIONS.USERS_MANAGE,
   '/lg/audit': PERMISSIONS.AUDIT_VIEW,
-  '/lg/drugs': PERMISSIONS.DRUGS_VIEW
+  '/lg/drugs': PERMISSIONS.DRUGS_VIEW,
+  '/lg/vendors': PERMISSIONS.VENDORS_VIEW
 };
 
 export default function ProtectedRoute() {
@@ -31,6 +32,17 @@ export default function ProtectedRoute() {
 
   if (session?.user?.mustChangePassword && location.pathname !== '/change-password') {
     return <Navigate to="/change-password" replace />;
+  }
+
+  if (session?.scopeType === 'vendor') {
+    const onVendorPath =
+      location.pathname === '/vendor' ||
+      location.pathname.startsWith('/vendor/') ||
+      location.pathname === '/change-password';
+    if (!onVendorPath) {
+      return <Navigate to="/vendor" replace />;
+    }
+    return <Outlet />;
   }
 
   const isLocalGovernment = Boolean(session?.activeLocalGovernment) && !session?.activeCentre;

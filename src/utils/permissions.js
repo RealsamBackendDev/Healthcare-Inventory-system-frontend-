@@ -34,10 +34,17 @@ export const PERMISSIONS = {
   TRANSFERS_REQUEST: 'transfers.request',
   TRANSFERS_APPROVE: 'transfers.approve',
   TRANSFERS_RECEIVE: 'transfers.receive',
-  TRANSFERS_CANCEL: 'transfers.cancel'
+  TRANSFERS_CANCEL: 'transfers.cancel',
+  VENDORS_VIEW: 'vendors.view',
+  VENDORS_MANAGE: 'vendors.manage',
+  VENDORS_SCREEN: 'vendors.screen',
+  VENDORS_REGISTER: 'vendors.register',
+  VENDOR_STOCK_VIEW: 'vendor_portal.stock_view',
+  VENDOR_STOCK_MANAGE: 'vendor_portal.stock_manage'
 };
 
 export const ROLES = {
   ADMINISTRATOR: 'ADMINISTRATOR',
-  STAFF: 'STAFF'
+  STAFF: 'STAFF',
+  VENDOR: 'VENDOR'
 };

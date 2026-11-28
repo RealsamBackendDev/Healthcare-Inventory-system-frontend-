@@ -28,6 +28,8 @@ import LgCentresPage from '../features/lg/LgCentresPage.jsx';
 import LgUsersPage from '../features/lg/LgUsersPage.jsx';
 import LgAuditPage from '../features/lg/LgAuditPage.jsx';
 import LgDrugsPage from '../features/lg/LgDrugsPage.jsx';
+import VendorsPage from '../features/vendors/VendorsPage.jsx';
+import VendorStockPage from '../features/vendor-portal/VendorStockPage.jsx';
 import TransferRequestsPage from '../features/transfers/TransferRequestsPage.jsx';
 import DamagePage from '../features/damage/DamagePage.jsx';
 import DeliveriesPage from '../features/deliveries/DeliveriesPage.jsx';
@@ -62,6 +64,8 @@ export default function AppRoutes() {
         <Route path="/lg/users" element={<LgUsersPage />} />
         <Route path="/lg/audit" element={<LgAuditPage />} />
         <Route path="/lg/drugs" element={<LgDrugsPage />} />
+        <Route path="/lg/vendors" element={<VendorsPage />} />
+        <Route path="/vendor" element={<VendorStockPage />} />
         <Route path="/deliveries/:dispatchId/note" element={<DeliveryNotePage />} />
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/inventory" replace />} />
