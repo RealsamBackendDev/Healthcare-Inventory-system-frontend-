@@ -1,0 +1,345 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import Alert from '../../components/ui/Alert.jsx';
+import Button from '../../components/ui/Button.jsx';
+import Input from '../../components/ui/Input.jsx';
+import VendorShell from './VendorShell.jsx';
+import { formatCurrency, formatDate, formatQuantity } from '../../utils/format.js';
+import * as vendorPortalService from '../../services/vendorPortal.service.js';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+let lineSeed = 0;
+
+export default function VendorInvoiceNewPage() {
+  const navigate = useNavigate();
+  const [stock, setStock] = useState([]);
+  const [form, setForm] = useState({
+    clientName: '',
+    clientPhone: '',
+    clientAddress: '',
+    invoiceDate: today(),
+    notes: ''
+  });
+  const [pickedStockId, setPickedStockId] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [unitPrice, setUnitPrice] = useState('');
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    vendorPortalService
+      .listInvoiceStock()
+      .then((result) => {
+        if (active) {
+          setStock(result?.items || []);
+        }
+      })
+      .catch((loadError) => {
+        if (active) {
+          setError(loadError.message || 'Your stock could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const updateForm = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+  const picked = stock.find((line) => line.id === pickedStockId) || null;
+
+  const selectStock = (event) => {
+    const stockId = event.target.value;
+    setPickedStockId(stockId);
+    const line = stock.find((entry) => entry.id === stockId);
+    setQuantity(line ? String(line.quantityAvailable) : '');
+    setUnitPrice(line ? String(line.unitPrice) : '');
+  };
+
+  const addItem = () => {
+    setError('');
+    if (!picked) {
+      setError('Pick the drug you are invoicing first.');
+      return;
+    }
+    if (items.some((item) => item.stockId === picked.id)) {
+      setError(`${picked.drugName} is already on this invoice. Remove it first to change the quantity.`);
+      return;
+    }
+    const qty = Number(quantity);
+    if (!Number.isFinite(qty) || qty <= 0) {
+      setError('Enter how many units you are invoicing.');
+      return;
+    }
+    if (qty > Number(picked.quantityAvailable)) {
+      setError(`Only ${formatQuantity(picked.quantityAvailable)} of ${picked.drugName} is left in that batch.`);
+      return;
+    }
+    const price = Number(unitPrice);
+    if (!Number.isFinite(price) || price < 0) {
+      setError('Enter the unit price you are charging.');
+      return;
+    }
+    setItems((current) => [
+      ...current,
+      {
+        key: `line-${Date.now()}-${lineSeed++}`,
+        stockId: picked.id,
+        drugName: picked.drugName,
+        strength: picked.strength,
+        dosageForm: picked.dosageForm,
+        batchNumber: picked.batchNumber,
+        expiryDate: picked.expiryDate,
+        quantity: qty,
+        unitPrice: price
+      }
+    ]);
+    setPickedStockId('');
+    setQuantity('');
+    setUnitPrice('');
+  };
+
+  const removeItem = (key) => setItems((current) => current.filter((item) => item.key !== key));
+
+  const total = useMemo(
+    () => items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.unitPrice), 0),
+    [items]
+  );
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError('');
+    if (!form.clientName.trim()) {
+      setError('Enter the client name.');
+      return;
+    }
+    if (items.length === 0) {
+      setError('Add at least one drug to the invoice.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const result = await vendorPortalService.createInvoice({
+        clientName: form.clientName.trim(),
+        clientPhone: form.clientPhone.trim() || null,
+        clientAddress: form.clientAddress.trim() || null,
+        invoiceDate: form.invoiceDate || today(),
+        notes: form.notes.trim() || null,
+        items: items.map((item) => ({
+          stockId: item.stockId,
+          quantity: Number(item.quantity),
+          unitPrice: Number(item.unitPrice)
+        }))
+      });
+      navigate(`/vendor/invoices/${result.invoice.id}`, { replace: true });
+    } catch (saveError) {
+      setError(saveError.message || 'The invoice could not be saved.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <VendorShell>
+      <form className="space-y-4" onSubmit={handleSubmit}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Link
+              to="/vendor/invoices"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary-500 hover:text-primary-700"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              All invoices
+            </Link>
+            <h1 className="mt-1 text-xl font-bold tracking-tight text-primary-900">New client invoice</h1>
+            <p className="mt-1 text-sm text-primary-600">
+              The invoice number is generated when you save. Set any date, so a sale from an earlier year can
+              still be invoiced.
+            </p>
+          </div>
+          <Button type="submit" loading={saving}>
+            Save invoice
+          </Button>
+        </div>
+
+        {error ? <Alert tone="error">{error}</Alert> : null}
+
+        <section className="surface p-4 sm:p-5">
+          <h2 className="text-sm font-bold text-primary-900">Client</h2>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Client name"
+              name="clientName"
+              value={form.clientName}
+              onChange={updateForm('clientName')}
+              placeholder="Who the invoice is for"
+            />
+            <Input
+              label="Client phone"
+              name="clientPhone"
+              value={form.clientPhone}
+              onChange={updateForm('clientPhone')}
+              placeholder="Optional"
+            />
+            <Input
+              label="Invoice date"
+              name="invoiceDate"
+              type="date"
+              value={form.invoiceDate}
+              onChange={updateForm('invoiceDate')}
+              hint="A past date is allowed"
+            />
+            <Input
+              label="Client address"
+              name="clientAddress"
+              value={form.clientAddress}
+              onChange={updateForm('clientAddress')}
+              placeholder="Optional"
+            />
+          </div>
+          <div className="mt-4">
+            <Input
+              label="Notes on the invoice"
+              name="notes"
+              value={form.notes}
+              onChange={updateForm('notes')}
+              placeholder="Optional, for example payment terms"
+            />
+          </div>
+        </section>
+
+        <section className="surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-primary-900">Drugs on this invoice</h2>
+            <span className="text-xs text-primary-500">{items.length} item(s)</span>
+          </div>
+
+          <div className="mt-3 space-y-3 rounded-2xl border border-sand-200 p-3">
+            <label className="block">
+              <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-primary-500">
+                Drug and batch
+              </span>
+              <select
+                className="w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-primary-800"
+                value={pickedStockId}
+                onChange={selectStock}
+                disabled={loading}
+              >
+                <option value="">{loading ? 'Loading your stock…' : 'Pick a batch from your stock'}</option>
+                {stock.map((line) => (
+                  <option key={line.id} value={line.id}>
+                    {line.drugName} · {line.batchNumber} · {formatQuantity(line.quantityAvailable)} left ·{' '}
+                    {formatCurrency(line.unitPrice)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {picked ? (
+              <p className="text-xs text-primary-500">
+                {[picked.strength, picked.dosageForm].filter(Boolean).join(' · ')} · expires{' '}
+                {formatDate(picked.expiryDate)}
+              </p>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="Quantity"
+                type="number"
+                min="0"
+                step="any"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+              />
+              <Input
+                label="Unit price (₦)"
+                type="number"
+                min="0"
+                step="0.01"
+                value={unitPrice}
+                onChange={(event) => setUnitPrice(event.target.value)}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-primary-600">
+                Line total{' '}
+                <span className="font-semibold text-primary-900">
+                  {formatCurrency(Number(quantity || 0) * Number(unitPrice || 0))}
+                </span>
+              </p>
+              <Button type="button" size="sm" onClick={addItem}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {items.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-sand-300 px-3 py-6 text-center text-xs text-primary-500">
+                No drug added yet.
+              </p>
+            ) : null}
+            {items.map((item, index) => (
+              <div key={item.key} className="rounded-2xl border border-sand-200 p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-primary-500">
+                      Item {index + 1}
+                    </p>
+                    <p className="truncate text-sm font-semibold text-primary-900">{item.drugName}</p>
+                    <p className="text-xs text-primary-500">
+                      Batch {item.batchNumber} · expires {formatDate(item.expiryDate)}
+                    </p>
+                    <p className="text-xs text-primary-600">
+                      {formatQuantity(item.quantity)} × {formatCurrency(item.unitPrice)} ={' '}
+                      <span className="font-semibold text-primary-900">
+                        {formatCurrency(item.quantity * item.unitPrice)}
+                      </span>
+                    </p>
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => removeItem(item.key)}>
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="surface p-4 sm:p-5">
+          <div className="rounded-xl bg-sand-50 px-3 py-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-primary-500">
+              Invoice total
+            </p>
+            <p className="text-lg font-bold text-primary-900">{formatCurrency(total)}</p>
+          </div>
+        </section>
+
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link to="/vendor/invoices">
+            <Button type="button" variant="outline">
+              Cancel
+            </Button>
+          </Link>
+          <Button type="submit" loading={saving}>
+            Save invoice
+          </Button>
+        </div>
+      </form>
+    </VendorShell>
+  );
+}

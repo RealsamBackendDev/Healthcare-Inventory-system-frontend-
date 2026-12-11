@@ -12,8 +12,11 @@ import {
   ScrollText,
   Truck,
   PackageX,
+  PackageCheck,
+  RotateCcw,
   Inbox,
-  UserCircle
+  UserCircle,
+  Wallet
 } from 'lucide-react';
 import { PERMISSIONS } from './permissions.js';
 
@@ -70,9 +73,15 @@ export const navigationGroups = [
         permission: PERMISSIONS.TRANSFERS_VIEW
       },
       {
-        to: '/damage',
-        label: 'Damaged stock',
-        icon: PackageX,
+        to: '/returns',
+        label: 'Returns',
+        icon: RotateCcw,
+        permission: PERMISSIONS.INVENTORY_VIEW
+      },
+      {
+        to: '/receive-returns',
+        label: 'Receive returns',
+        icon: PackageCheck,
         permission: PERMISSIONS.INVENTORY_VIEW
       },
       {
@@ -91,6 +100,12 @@ export const navigationGroups = [
         label: 'Reports',
         icon: BarChart3,
         permission: PERMISSIONS.REPORTS_VIEW
+      },
+      {
+        to: '/account',
+        label: 'My account',
+        icon: Wallet,
+        permission: PERMISSIONS.FACILITY_ACCOUNTS_VIEW
       }
     ]
   },

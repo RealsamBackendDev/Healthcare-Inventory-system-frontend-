@@ -32,8 +32,30 @@ import VendorsPage from '../features/vendors/VendorsPage.jsx';
 import VendorRequestsPage from '../features/vendors/VendorRequestsPage.jsx';
 import VendorStockPage from '../features/vendor-portal/VendorStockPage.jsx';
 import VendorPortalRequestsPage from '../features/vendor-portal/VendorRequestsPage.jsx';
+import VendorGrnsPage from '../features/vendor-portal/VendorGrnsPage.jsx';
+import VendorGrnNewPage from '../features/vendor-portal/VendorGrnNewPage.jsx';
+import VendorGrnDetailPage from '../features/vendor-portal/VendorGrnDetailPage.jsx';
+import VendorDrugsPage from '../features/vendor-portal/VendorDrugsPage.jsx';
+import VendorInvoicesPage from '../features/vendor-portal/VendorInvoicesPage.jsx';
+import VendorInvoiceNewPage from '../features/vendor-portal/VendorInvoiceNewPage.jsx';
+import VendorInvoiceDetailPage from '../features/vendor-portal/VendorInvoiceDetailPage.jsx';
+import VendorBalancesPage from '../features/vendor-portal/VendorBalancesPage.jsx';
+import VendorDispatchPage from '../features/vendor-portal/VendorDispatchPage.jsx';
+import VendorReportsPage from '../features/vendor-portal/VendorReportsPage.jsx';
+import VendorReturnsPage from '../features/vendor-portal/VendorReturnsPage.jsx';
+import VendorRfqsPage from '../features/vendor-portal/VendorRfqsPage.jsx';
+import LgVendorReturnsPage from '../features/lg/LgVendorReturnsPage.jsx';
+import LgPurchaseOrdersPage from '../features/lg/LgPurchaseOrdersPage.jsx';
+import LgDiscrepancyCasesPage from '../features/lg/LgDiscrepancyCasesPage.jsx';
+import LgVendorPerformancePage from '../features/lg/LgVendorPerformancePage.jsx';
+import LgRfqPage from '../features/lg/LgRfqPage.jsx';
+import LgDirectPurchasesPage from '../features/lg/LgDirectPurchasesPage.jsx';
+import LgProcurementControlsPage from '../features/lg/LgProcurementControlsPage.jsx';
+import LgFacilityAccountsPage from '../features/lg/LgFacilityAccountsPage.jsx';
+import FacilityAccountPage from '../features/account/FacilityAccountPage.jsx';
 import TransferRequestsPage from '../features/transfers/TransferRequestsPage.jsx';
 import DamagePage from '../features/damage/DamagePage.jsx';
+import FacilityReturnsPage from '../features/returns/FacilityReturnsPage.jsx';
 import DeliveriesPage from '../features/deliveries/DeliveriesPage.jsx';
 import DeliveryNotePage from '../features/deliveries/DeliveryNotePage.jsx';
 import ChangePasswordPage from '../features/auth/ChangePasswordPage.jsx';
@@ -68,8 +90,28 @@ export default function AppRoutes() {
         <Route path="/lg/drugs" element={<LgDrugsPage />} />
         <Route path="/lg/vendors" element={<VendorsPage />} />
         <Route path="/lg/vendor-requests" element={<VendorRequestsPage />} />
+        <Route path="/lg/vendor-returns" element={<LgVendorReturnsPage />} />
+        <Route path="/lg/purchase-orders" element={<LgPurchaseOrdersPage />} />
+        <Route path="/lg/discrepancy-cases" element={<LgDiscrepancyCasesPage />} />
+        <Route path="/lg/vendor-performance" element={<LgVendorPerformancePage />} />
+        <Route path="/lg/rfqs" element={<LgRfqPage />} />
+        <Route path="/lg/direct-purchases" element={<LgDirectPurchasesPage />} />
+        <Route path="/lg/papers" element={<LgProcurementControlsPage />} />
+        <Route path="/lg/facility-accounts" element={<LgFacilityAccountsPage />} />
         <Route path="/vendor" element={<VendorStockPage />} />
         <Route path="/vendor/requests" element={<VendorPortalRequestsPage />} />
+        <Route path="/vendor/rfqs" element={<VendorRfqsPage />} />
+        <Route path="/vendor/grn" element={<VendorGrnsPage />} />
+        <Route path="/vendor/grn/new" element={<VendorGrnNewPage />} />
+        <Route path="/vendor/grn/:grnId" element={<VendorGrnDetailPage />} />
+        <Route path="/vendor/drugs" element={<VendorDrugsPage />} />
+        <Route path="/vendor/invoices" element={<VendorInvoicesPage />} />
+        <Route path="/vendor/invoices/new" element={<VendorInvoiceNewPage />} />
+        <Route path="/vendor/invoices/:invoiceId" element={<VendorInvoiceDetailPage />} />
+        <Route path="/vendor/balances" element={<VendorBalancesPage />} />
+        <Route path="/vendor/dispatch" element={<VendorDispatchPage />} />
+        <Route path="/vendor/returns" element={<VendorReturnsPage />} />
+        <Route path="/vendor/reports" element={<VendorReportsPage />} />
         <Route path="/deliveries/:dispatchId/note" element={<DeliveryNotePage />} />
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/inventory" replace />} />
@@ -83,9 +125,12 @@ export default function AppRoutes() {
           <Route path="/requisitions" element={<RequisitionsPage />} />
           <Route path="/deliveries" element={<DeliveriesPage />} />
           <Route path="/transfer-requests" element={<TransferRequestsPage />} />
-          <Route path="/damage" element={<DamagePage />} />
+          <Route path="/returns" element={<DamagePage />} />
+          <Route path="/receive-returns" element={<FacilityReturnsPage />} />
+          <Route path="/damage" element={<Navigate to="/returns" replace />} />
           <Route path="/expiry" element={<ExpiryPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/account" element={<FacilityAccountPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/audit" element={<AuditPage />} />
@@ -102,8 +147,11 @@ export default function AppRoutes() {
                   '/adjustments',
                   '/requisitions',
                   '/deliveries',
+                  '/returns',
+                  '/receive-returns',
                   '/expiry',
                   '/reports',
+                  '/account',
                   '/users',
                   '/settings',
                   '/audit'

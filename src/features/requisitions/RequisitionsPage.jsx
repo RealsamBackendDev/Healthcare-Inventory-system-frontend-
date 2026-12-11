@@ -30,7 +30,7 @@ const filters = [
   { value: '', label: 'All' },
   { value: 'draft', label: 'Drafts' },
   { value: 'pending_oic', label: 'OIC approval' },
-  { value: 'pending_approval', label: 'With Logistician' },
+  { value: 'pending_approval', label: 'With LG store' },
   { value: 'approved', label: 'Approved' },
   { value: 'rejected', label: 'Rejected' },
   { value: 'closed', label: 'Closed' }
@@ -193,7 +193,7 @@ export default function RequisitionsPage() {
       }
     } else if (action === 'submit') {
       const message = canApprove
-        ? 'Submit this requisition? As OIC it goes straight to the Logistician and can no longer be edited.'
+        ? 'Submit this requisition? As OIC it goes straight to the LG store and can no longer be edited.'
         : 'Submit this requisition for OIC approval? It can no longer be edited.';
       if (!window.confirm(message)) {
         return;
@@ -204,8 +204,8 @@ export default function RequisitionsPage() {
         itemCount > 0
           ? `Approve ${requisition.requisitionNumber} with ${itemCount} item${
               itemCount === 1 ? '' : 's'
-            } exactly as shown and send it to the Logistician?`
-          : `Approve ${requisition.requisitionNumber} and send it to the Logistician?`;
+            } exactly as shown and send it to the LG store?`
+          : `Approve ${requisition.requisitionNumber} and send it to the LG store?`;
       if (!window.confirm(message)) {
         return;
       }
@@ -247,7 +247,7 @@ export default function RequisitionsPage() {
                   : await amendRequisition(requisition.id);
 
       const completedLabels = {
-        submit: canApprove ? 'submitted to the Logistician' : 'submitted for OIC approval',
+        submit: canApprove ? 'sent to the LG store' : 'submitted for OIC approval',
         reject: 'rejected',
         cancel: 'cancelled',
         close: 'closed'
@@ -259,7 +259,7 @@ export default function RequisitionsPage() {
         action === 'amend'
           ? `Amendment draft ${result.requisition.requisitionNumber} created.`
           : action === 'approve'
-            ? `${result.requisition.requisitionNumber} approved and sent to the Logistician.`
+            ? `${result.requisition.requisitionNumber} approved and sent to the LG store.`
             : `${result.requisition.requisitionNumber} ${completedLabels[action] || action}.`
       );
       refreshAll();

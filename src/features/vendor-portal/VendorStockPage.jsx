@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Pencil, Plus, RefreshCw, Send } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -16,6 +16,20 @@ const statusHelp = {
   registered: 'You are registered. Every local government can see this stock.',
   suspended: 'Your account is suspended. Contact the state team before taking new orders.',
   excluded: 'Your account is excluded. Contact the state team.'
+};
+
+const expiryDaysLeft = (value) => {
+  if (!value) {
+    return null;
+  }
+  const parts = String(value).slice(0, 10).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((part) => Number.isNaN(part))) {
+    return null;
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const expiry = new Date(parts[0], parts[1] - 1, parts[2]);
+  return Math.round((expiry.getTime() - today.getTime()) / 86400000);
 };
 
 export default function VendorStockPage() {
@@ -50,6 +64,24 @@ export default function VendorStockPage() {
   const totalUnits = stock.reduce((total, line) => total + Number(line.quantityAvailable), 0);
   const totalValue = stock.reduce(
     (total, line) => total + Number(line.quantityAvailable) * Number(line.unitPrice),
+    0
+  );
+
+  const expiryAlerts = useMemo(() => {
+    return stock
+      .map((line) => ({ line, days: expiryDaysLeft(line.expiryDate) }))
+      .filter((entry) => entry.days !== null && entry.days <= 90)
+      .sort((left, right) => left.days - right.days);
+  }, [stock]);
+
+  const expiredAlerts = expiryAlerts.filter((entry) => entry.days < 0);
+  const soonAlerts = expiryAlerts.filter((entry) => entry.days >= 0);
+  const expiredUnits = expiredAlerts.reduce(
+    (sum, entry) => sum + Number(entry.line.quantityAvailable),
+    0
+  );
+  const expiredValue = expiredAlerts.reduce(
+    (sum, entry) => sum + Number(entry.line.quantityAvailable) * Number(entry.line.unitPrice),
     0
   );
 
@@ -95,7 +127,7 @@ export default function VendorStockPage() {
           <div className="rounded-2xl border border-sand-200 bg-white p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h1 className="text-xl font-bold tracking-tight text-primary-900">Stock you can supply</h1>
+                <h1 className="text-xl font-bold tracking-tight text-primary-900">Stock on hand</h1>
                 <p className="mt-1 text-sm text-primary-600">{statusHelp[vendor.status] || ''}</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -144,6 +176,61 @@ export default function VendorStockPage() {
 
         {notice ? <Alert tone="success">{notice}</Alert> : null}
         {error ? <Alert tone="error">{error}</Alert> : null}
+
+        {expiryAlerts.length > 0 ? (
+          <div className="rounded-2xl border border-maroon-200 bg-white p-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-maroon-50 text-maroon-600">
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-maroon-700">Expiry alert</p>
+                <p className="mt-1 text-xs text-primary-700">
+                  {expiredAlerts.length > 0
+                    ? `${formatQuantity(expiredAlerts.length)} batch(es) are already expired (${formatQuantity(
+                        expiredUnits
+                      )} units, ${formatCurrency(expiredValue)}). Expired stock cannot be sent out.`
+                    : 'No batch has expired yet.'}
+                  {soonAlerts.length > 0
+                    ? ` ${formatQuantity(soonAlerts.length)} batch(es) will expire within 90 days.`
+                    : ''}
+                </p>
+
+                <ul className="mt-3 divide-y divide-sand-200">
+                  {expiryAlerts.slice(0, 5).map((entry) => (
+                    <li key={entry.line.id} className="flex items-center gap-2 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-primary-900">
+                          {entry.line.drugName} · batch {entry.line.batchNumber}
+                        </p>
+                        <p className="text-[11px] text-primary-500">
+                          Expires {formatDate(entry.line.expiryDate)} · {formatQuantity(entry.line.quantityAvailable)} units
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          entry.days < 0
+                            ? 'border-maroon-600 bg-maroon-600 text-white'
+                            : 'border-maroon-200 bg-maroon-50 text-maroon-600'
+                        }`}
+                      >
+                        {entry.days < 0
+                          ? `Expired ${Math.abs(entry.days)} day(s) ago`
+                          : `${entry.days} day(s) left`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {expiryAlerts.length > 5 ? (
+                  <p className="mt-2 text-[11px] text-primary-500">
+                    plus {formatQuantity(expiryAlerts.length - 5)} more batch(es). The full list is on Reports → Expiring.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
 
         <div className="surface">
           {loading && !vendor ? (

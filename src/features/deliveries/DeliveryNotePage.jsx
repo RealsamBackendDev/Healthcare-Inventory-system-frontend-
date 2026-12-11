@@ -171,7 +171,7 @@ export default function DeliveryNotePage() {
 
           <p className="mt-6 border-t border-sand-200 pt-2 text-[10px] text-primary-400">
             Check every line against the goods before signing. Record damaged or missing quantities on
-            the Deliveries screen so the warehouse can follow up.
+            the Deliveries screen so the LG store can follow up.
           </p>
         </article>
       ) : null}

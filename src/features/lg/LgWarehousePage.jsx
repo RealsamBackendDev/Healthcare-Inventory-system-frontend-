@@ -61,7 +61,7 @@ export default function LgWarehousePage() {
       setLedger(movementList);
       setReturns(returnList);
     } catch (loadError) {
-      setError(loadError.message || 'The warehouse could not be loaded.');
+      setError(loadError.message || 'The LG store could not be loaded.');
     } finally {
       setLoading(false);
     }
@@ -162,7 +162,7 @@ export default function LgWarehousePage() {
       });
       setNotice(
         `${formatQuantity(result.quantity)} ${result.unitOfMeasure} of ${result.drugName} ` +
-          `${result.outcome === 'restock' ? 'signed back into the warehouse' : 'written off on arrival'}.`
+          `${result.outcome === 'restock' ? 'signed back into the LG store' : 'written off on arrival'}.`
       );
       setReturnId(null);
       setReturnForm({ outcome: 'restock', note: '' });
@@ -192,9 +192,9 @@ export default function LgWarehousePage() {
     <LgShell>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-primary-900">{data?.warehouse?.name || 'LG warehouse'}</h1>
+          <h1 className="text-lg font-bold text-primary-900">{data?.warehouse?.name || 'LG store'}</h1>
           <p className="text-xs text-primary-500">
-            {data?.warehouse?.code || 'Warehouse stock'} · {items.length} drug(s)
+            {data?.warehouse?.code || 'Store stock'} · {items.length} drug(s)
           </p>
         </div>
         <div className="flex gap-2">
@@ -353,7 +353,7 @@ export default function LgWarehousePage() {
             {!loading && items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-xs text-primary-400">
-                  The warehouse has no stock yet. Receive supplier stock to get started.
+                  The LG store has no stock yet. Receive supplier stock to get started.
                 </td>
               </tr>
             ) : null}
@@ -428,7 +428,7 @@ export default function LgWarehousePage() {
                 >
                   <div className="flex flex-wrap gap-2">
                     {[
-                      { value: 'restock', label: 'Back into the warehouse', icon: RotateCcw },
+                      { value: 'restock', label: 'Back into the LG store', icon: RotateCcw },
                       { value: 'write_off', label: 'Write off on arrival', icon: Trash2 }
                     ].map((option) => {
                       const disabled = !item.allowedOutcomes.includes(option.value);
@@ -497,7 +497,7 @@ export default function LgWarehousePage() {
           {returns && returnItems.length === 0 ? (
             <li className="flex items-center justify-center gap-2 px-4 py-8 text-xs text-primary-400">
               <PackageCheck className="h-4 w-4 text-leaf-400" aria-hidden="true" />
-              No damaged stock is on its way back to the warehouse.
+              No damaged stock is on its way back to the LG store.
             </li>
           ) : null}
         </ul>
@@ -506,8 +506,8 @@ export default function LgWarehousePage() {
       <section className="mt-6 overflow-hidden rounded-2xl border border-sand-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sand-200 px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold text-primary-800">Warehouse ledger</h2>
-            <p className="text-xs text-primary-500">Every movement in and out of the warehouse</p>
+            <h2 className="text-sm font-semibold text-primary-800">Store ledger</h2>
+            <p className="text-xs text-primary-500">Every movement in and out of the LG store</p>
           </div>
           {ledger ? (
             <p className="text-[11px] text-primary-500">
@@ -544,7 +544,7 @@ export default function LgWarehousePage() {
           ))}
           {ledger && ledger.movements.length === 0 ? (
             <li className="px-4 py-6 text-center text-xs text-primary-400">
-              No warehouse movements yet.
+              No store movements yet.
             </li>
           ) : null}
         </ul>

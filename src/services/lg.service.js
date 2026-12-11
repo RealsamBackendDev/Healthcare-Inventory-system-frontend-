@@ -46,6 +46,74 @@ export const listWarehouseReturns = () => get('/lg/warehouse/returns');
 export const receiveWarehouseReturn = (batchId, payload) =>
   post(`/lg/warehouse/returns/${batchId}/receive`, payload);
 
+export const listReturns = () => get('/lg/returns');
+
+export const sendLgReturn = (payload) => post('/lg/returns/send', payload);
+
+export const sendReturnToVendor = (returnId, payload) =>
+  post(`/lg/returns/${returnId}/send-to-vendor`, payload);
+
+export const sendReturnToCentre = (returnId, payload) =>
+  post(`/lg/returns/${returnId}/send-to-centre`, payload);
+
+const downloadPdf = async (path, fallbackMessage) => {
+  const session = getStoredSession();
+  const response = await fetch(`${BASE_URL}${path}`, {
+    headers: {
+      Authorization: session?.token ? `Bearer ${session.token}` : '',
+      Accept: 'application/pdf'
+    }
+  });
+
+  if (!response.ok) {
+    let message = fallbackMessage;
+    try {
+      const payload = await response.json();
+      message = payload?.error?.message || message;
+    } catch (error) {
+      message = message;
+    }
+    throw new ApiError(message, { status: response.status, code: 'DELIVERY_NOTE_FAILED' });
+  }
+
+  return response.blob();
+};
+
+export const downloadReturnsSummary = (month) =>
+  downloadPdf(
+    `/lg/returns/summary?month=${encodeURIComponent(month)}`,
+    'The returns summary could not be printed.'
+  );
+
+export const downloadCentreDeliveryNote = (noteId) =>
+  downloadPdf(
+    `/lg/returns/centre-notes/${noteId}/delivery-note`,
+    'The delivery note could not be printed.'
+  );
+
+export const downloadReturnDeliveryNote = async (returnId) => {
+  const session = getStoredSession();
+  const response = await fetch(`${BASE_URL}/lg/returns/${returnId}/delivery-note`, {
+    headers: {
+      Authorization: session?.token ? `Bearer ${session.token}` : '',
+      Accept: 'application/pdf'
+    }
+  });
+
+  if (!response.ok) {
+    let message = 'The delivery note could not be printed.';
+    try {
+      const payload = await response.json();
+      message = payload?.error?.message || message;
+    } catch (error) {
+      message = message;
+    }
+    throw new ApiError(message, { status: response.status, code: 'DELIVERY_NOTE_FAILED' });
+  }
+
+  return response.blob();
+};
+
 export const getWarehouseBatches = (params) => get(`/lg/warehouse/batches${buildQuery(params)}`);
 
 export const createReceipt = (payload) => post('/lg/warehouse/receipts', payload);
@@ -75,7 +143,11 @@ export const dispatchRequest = (requisitionId, payload) =>
 
 export const listDispatches = () => get('/lg/dispatches');
 
+export const getDispatch = (dispatchId) => get(`/lg/dispatches/${dispatchId}`);
+
 export const listIncomingDeliveries = () => get('/deliveries/incoming');
+
+export const listDeliveryHistory = () => get('/deliveries/history');
 
 export const getDispatchDelivery = (dispatchId) => get(`/deliveries/${dispatchId}`);
 

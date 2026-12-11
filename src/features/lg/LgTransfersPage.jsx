@@ -168,7 +168,7 @@ export default function LgTransfersPage() {
         <div>
           <h1 className="text-lg font-bold text-primary-900">Transfers</h1>
           <p className="text-xs text-primary-500">
-            Move stock between facilities in this LG without going through the warehouse
+            Move stock between facilities in this LG without going through the LG store
           </p>
         </div>
         <div className="flex gap-2">

@@ -5,8 +5,9 @@ import {
   PackageX,
   RefreshCw,
   RotateCcw,
+  Search,
   Trash2,
-  Truck
+  X
 } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -14,10 +15,8 @@ import Card from '../../components/ui/Card.jsx';
 import Input from '../../components/ui/Input.jsx';
 import {
   listDamagedStock,
-  listReturnsInTransit,
-  markStockDamaged,
-  receiveReturn,
-  recordDamageDisposition
+  recordDamageDisposition,
+  sendReturn
 } from '../../services/damage.service.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { PERMISSIONS } from '../../utils/permissions.js';
@@ -28,25 +27,37 @@ import {
   titleCase
 } from '../../utils/format.js';
 
-const emptyForm = {
-  disposition: 'restocked',
+const returnReasons = [
+  { value: 'damaged', label: 'Damaged or broken' },
+  { value: 'expired', label: 'Expired' },
+  { value: 'near_expiry', label: 'Near expiry' },
+  { value: 'recalled', label: 'Recalled by the maker' },
+  { value: 'wrong_item', label: 'Wrong item or strength' },
+  { value: 'excess', label: 'More than we need' },
+  { value: 'other', label: 'Another reason' }
+];
+
+const legacyDecisions = [
+  { value: 'returned', label: 'Send to the LG store' },
+  { value: 'restocked', label: 'Back into usable stock' }
+];
+
+const reasonLabel = (value) =>
+  returnReasons.find((reason) => reason.value === value)?.label || 'Return';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const emptyLine = {
   quantity: '',
-  lossBearer: 'receiver',
+  reason: 'damaged',
+  detail: ''
+};
+
+const emptyLegacyForm = {
+  disposition: 'returned',
+  quantity: '',
   agreedWithName: '',
   note: ''
-};
-
-const emptyReceipt = {
-  outcome: 'restock',
-  note: ''
-};
-
-const waitingDays = (value) => {
-  if (!value) {
-    return 0;
-  }
-  const days = Math.floor((Date.now() - new Date(value).getTime()) / 86400000);
-  return days > 0 ? days : 0;
 };
 
 const SummaryTile = ({ label, value, hint, tone = 'primary' }) => (
@@ -68,39 +79,33 @@ export default function DamagePage() {
   const canRecord = hasPermission(PERMISSIONS.ADJUSTMENTS_CREATE);
 
   const [data, setData] = useState(null);
-  const [returns, setReturns] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const [destination, setDestination] = useState('lg');
+  const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pickedId, setPickedId] = useState('');
+  const [lineForm, setLineForm] = useState(emptyLine);
+  const [lines, setLines] = useState([]);
+  const [startError, setStartError] = useState('');
+  const [startSaving, setStartSaving] = useState(false);
+
   const [selectedId, setSelectedId] = useState(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(emptyLegacyForm);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
-
-  const [damageForm, setDamageForm] = useState({ batchId: '', quantity: '', reason: '' });
-  const [damageError, setDamageError] = useState('');
-  const [damageSaving, setDamageSaving] = useState(false);
-
-  const [returnId, setReturnId] = useState(null);
-  const [returnForm, setReturnForm] = useState(emptyReceipt);
-  const [returnError, setReturnError] = useState('');
-  const [returnSaving, setReturnSaving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [stock, inTransit] = await Promise.all([
-        listDamagedStock(),
-        listReturnsInTransit()
-      ]);
+      const stock = await listDamagedStock();
       setData(stock);
-      setReturns(inTransit);
     } catch (loadError) {
-      setError(loadError.message || 'Damaged stock could not be loaded.');
+      setError(loadError.message || 'The returns could not be loaded.');
       setData(null);
-      setReturns(null);
     } finally {
       setLoading(false);
     }
@@ -112,54 +117,156 @@ export default function DamagePage() {
 
   const items = data?.items || [];
   const history = data?.recentDispositions || [];
-  const inTransit = returns?.items || [];
   const availableBatches = data?.availableBatches || [];
+  const destinations =
+    data?.destinations && data.destinations.length
+      ? data.destinations
+      : [{ type: 'lg', value: 'lg', id: null, name: 'LG store', hint: '' }];
 
-  const damagedBatch = useMemo(
-    () => availableBatches.find((batch) => batch.batchId === damageForm.batchId) || null,
-    [availableBatches, damageForm.batchId]
+  const chosenDestination =
+    destinations.find((option) => option.value === destination) || destinations[0];
+  const goingToCentre = chosenDestination?.type === 'centre';
+
+  const pickedBatch = useMemo(
+    () => availableBatches.find((batch) => batch.batchId === pickedId) || null,
+    [availableBatches, pickedId]
   );
 
-  const submitDamage = async (event) => {
+  const searchTerm = search.trim().toLowerCase();
+  const searchResults = useMemo(() => {
+    if (searchTerm.length < 2) {
+      return [];
+    }
+    const words = searchTerm.split(/\s+/).filter(Boolean);
+    return availableBatches
+      .filter((batch) => {
+        const haystack = [batch.drugName, batch.batchNumber, batch.drugCode]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return words.some((word) => haystack.includes(word));
+      })
+      .slice(0, 8);
+  }, [availableBatches, searchTerm]);
+
+  const expiredInStore = availableBatches.filter(
+    (batch) => batch.expiryDate && batch.expiryDate < today()
+  ).length;
+
+  const sentBackCount = history.filter((record) => record.disposition === 'returned').length;
+
+  const lineQuantity = Number(lineForm.quantity);
+  const pickedExpired = Boolean(pickedBatch && pickedBatch.expiryDate && pickedBatch.expiryDate < today());
+  const quantityTooBig =
+    pickedBatch && Number.isFinite(lineQuantity) && lineQuantity > pickedBatch.quantity;
+
+  const resetLine = () => {
+    setPickedId('');
+    setSearch('');
+    setLineForm(emptyLine);
+    setSearchOpen(false);
+  };
+
+  const addLine = () => {
+    setStartError('');
+    if (!pickedBatch) {
+      setStartError('Search for the drug and pick the batch it is coming from.');
+      return;
+    }
+    if (goingToCentre && pickedExpired) {
+      setStartError(
+        'Expired stock can only go back to the LG store, not to another centre.'
+      );
+      return;
+    }
+    if (!Number.isFinite(lineQuantity) || lineQuantity <= 0) {
+      setStartError('Enter how many units are going back.');
+      return;
+    }
+    if (lineQuantity > pickedBatch.quantity) {
+      setStartError(
+        `That batch only holds ${formatQuantity(pickedBatch.quantity)} ${pickedBatch.unitOfMeasure}.`
+      );
+      return;
+    }
+
+    const detail = lineForm.detail.trim();
+    if (lineForm.reason === 'other' && detail.length < 3) {
+      setStartError('Say briefly why the stock is going back.');
+      return;
+    }
+
+    setLines((current) => {
+      const existing = current.find((line) => line.batchId === pickedBatch.batchId);
+      if (existing) {
+        return current.map((line) =>
+          line.batchId === pickedBatch.batchId
+            ? {
+                ...line,
+                quantity: Math.min(pickedBatch.quantity, Number(line.quantity) + lineQuantity),
+                reason: lineForm.reason,
+                reasonLabel: reasonLabel(lineForm.reason),
+                detail
+              }
+            : line
+        );
+      }
+      return [
+        ...current,
+        {
+          batchId: pickedBatch.batchId,
+          drugName: pickedBatch.drugName,
+          batchNumber: pickedBatch.batchNumber,
+          unitOfMeasure: pickedBatch.unitOfMeasure,
+          expiryDate: pickedBatch.expiryDate,
+          available: pickedBatch.quantity,
+          quantity: lineQuantity,
+          reason: lineForm.reason,
+          reasonLabel: reasonLabel(lineForm.reason),
+          detail
+        }
+      ];
+    });
+    resetLine();
+  };
+
+  const removeLine = (batchId) => {
+    setLines((current) => current.filter((line) => line.batchId !== batchId));
+  };
+
+  const submitReturn = async (event) => {
     event.preventDefault();
-    if (!damagedBatch) {
-      setDamageError('Choose the batch the damaged stock came from.');
+    setStartError('');
+
+    if (!lines.length) {
+      setStartError('Add at least one drug to this return.');
       return;
     }
 
-    const quantity = Number(damageForm.quantity);
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setDamageError('Enter how many units are damaged.');
-      return;
-    }
-    if (quantity > damagedBatch.quantity) {
-      setDamageError(
-        `That batch only holds ${formatQuantity(damagedBatch.quantity)} ${damagedBatch.unitOfMeasure}.`
-      );
-      return;
-    }
-    if (damageForm.reason.trim().length < 3) {
-      setDamageError('Say briefly what happened.');
-      return;
-    }
-
-    setDamageError('');
-    setDamageSaving(true);
+    setStartSaving(true);
     try {
-      const result = await markStockDamaged(damagedBatch.batchId, {
-        quantity,
-        reason: damageForm.reason.trim()
+      const result = await sendReturn({
+        destinationType: chosenDestination.type,
+        healthcareCentreId: chosenDestination.type === 'centre' ? chosenDestination.id : null,
+        lines: lines.map((line) => ({
+          batchId: line.batchId,
+          quantity: Number(line.quantity),
+          reason: line.reason,
+          detail: line.detail || undefined
+        }))
       });
+
       setNotice(
-        `${formatQuantity(result.quantity)} ${result.unitOfMeasure} of ${result.drugName} ` +
-          `moved into quarantine lot ${result.batchNumber}.`
+        `${formatQuantity(result.totalQuantity)} unit(s) across ${result.lines.length} drug(s) sent to ` +
+          `${result.destinationName}. It is on its way and has to be signed in when it arrives.`
       );
-      setDamageForm({ batchId: '', quantity: '', reason: '' });
+      setLines([]);
+      resetLine();
       await load();
     } catch (saveError) {
-      setDamageError(saveError.message || 'The stock could not be moved into quarantine.');
+      setStartError(saveError.message || 'The return could not be sent.');
     } finally {
-      setDamageSaving(false);
+      setStartSaving(false);
     }
   };
 
@@ -168,33 +275,18 @@ export default function DamagePage() {
     [items, selectedId]
   );
 
-  const selectedReturn = useMemo(
-    () => inTransit.find((item) => item.batchId === returnId) || null,
-    [inTransit, returnId]
-  );
-
   const openDecision = (item) => {
     setSelectedId(item.batchId);
     setForm({
-      ...emptyForm,
-      disposition: item.expired ? 'written_off' : 'restocked',
+      ...emptyLegacyForm,
+      disposition: 'returned',
       quantity: String(item.quantity)
     });
     setFormError('');
     setNotice('');
   };
 
-  const openReturn = (item) => {
-    setReturnId(item.batchId);
-    setReturnForm({
-      outcome: item.allowedOutcomes.includes('restock') ? 'restock' : 'write_off',
-      note: ''
-    });
-    setReturnError('');
-    setNotice('');
-  };
-
-  const submit = async (event) => {
+  const submitDecision = async (event) => {
     event.preventDefault();
     if (!selected) {
       return;
@@ -206,7 +298,7 @@ export default function DamagePage() {
       return;
     }
     if (quantity > selected.quantity) {
-      setFormError(`Only ${formatQuantity(selected.quantity)} is in quarantine.`);
+      setFormError(`Only ${formatQuantity(selected.quantity)} is held for return.`);
       return;
     }
     if (form.agreedWithName.trim().length < 2) {
@@ -224,22 +316,17 @@ export default function DamagePage() {
       const result = await recordDamageDisposition(selected.batchId, {
         disposition: form.disposition,
         quantity,
-        lossBearer: form.disposition === 'written_off' ? form.lossBearer : undefined,
         agreedWithName: form.agreedWithName.trim(),
         note: form.note.trim()
       });
-      const outcome =
-        result.disposition === 'restocked'
-          ? 'returned to usable stock'
-          : result.disposition === 'returned'
-            ? `sent back to ${result.returnToName} and is now in transit`
-            : 'written off';
       setNotice(
         `${formatQuantity(result.quantity)} ${result.unitOfMeasure} of ${result.drugName} ` +
-          `${outcome}${result.replacementOwed ? ' - replacement owed by the sender' : ''}.`
+          (result.disposition === 'restocked'
+            ? 'is back in usable stock.'
+            : `is on its way to ${result.returnToName}.`)
       );
       setSelectedId(null);
-      setForm(emptyForm);
+      setForm(emptyLegacyForm);
       await load();
     } catch (saveError) {
       setFormError(saveError.message || 'The decision could not be recorded.');
@@ -248,51 +335,18 @@ export default function DamagePage() {
     }
   };
 
-  const submitReturn = async (event) => {
-    event.preventDefault();
-    if (!selectedReturn) {
-      return;
-    }
-    if (returnForm.note.trim().length < 3) {
-      setReturnError('Add a short note about what you found on arrival.');
-      return;
-    }
-
-    setReturnError('');
-    setReturnSaving(true);
-    try {
-      const result = await receiveReturn(selectedReturn.batchId, {
-        outcome: returnForm.outcome,
-        note: returnForm.note.trim()
-      });
-      setNotice(
-        `${formatQuantity(result.quantity)} ${result.unitOfMeasure} of ${result.drugName} ` +
-          `${result.outcome === 'restock' ? 'signed back in as usable stock' : 'written off on arrival'}.`
-      );
-      setReturnId(null);
-      setReturnForm(emptyReceipt);
-      await load();
-    } catch (saveError) {
-      setReturnError(saveError.message || 'The return could not be signed in.');
-    } finally {
-      setReturnSaving(false);
-    }
-  };
-
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-maroon-500">
-            Stock held back
+            Stock going back
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary-900">
-            Damaged stock
-          </h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary-900">Returns</h1>
           <p className="mt-1 text-sm text-primary-600">
-            Stock that arrived damaged is kept in quarantine. Record here what was agreed with the
-            sender: return it to usable stock, send it back, or write it off and note who bears the
-            loss.
+            Send stock to the LG store or to another centre, whatever the reason - damaged,
+            expired, near expiry, recalled, wrong item or more than you need. Add every drug going
+            back, then send it in one go.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={load} loading={loading}>
@@ -306,121 +360,269 @@ export default function DamagePage() {
 
       <div className="grid gap-2 sm:grid-cols-3">
         <SummaryTile
-          label="In quarantine"
-          value={data ? `${formatQuantity(data.totalQuantity)} units` : '—'}
-          hint={data ? `${items.length} batch(es)` : 'Loading'}
+          label="Sent back"
+          value={data ? sentBackCount : '—'}
+          hint="Returns in the recent list"
         />
         <SummaryTile
-          label="Overdue"
-          value={data ? data.overdueCount : '—'}
-          hint={`No decision after ${data ? data.quarantineWindowDays : 7} days`}
-          tone={data && data.overdueCount > 0 ? 'maroon' : 'primary'}
+          label="Drugs in store"
+          value={data ? `${availableBatches.length} lot(s)` : '—'}
+          hint="Batches with stock on hand"
         />
         <SummaryTile
           label="Expired"
-          value={data ? data.expiredCount : '—'}
-          hint="Can only be written off or returned"
-          tone={data && data.expiredCount > 0 ? 'maroon' : 'primary'}
+          value={data ? expiredInStore : '—'}
+          hint="Can only go back to the LG store"
+          tone={data && expiredInStore > 0 ? 'maroon' : 'primary'}
         />
       </div>
 
-      {canRecord && availableBatches.length > 0 ? (
-        <Card padded={false}>
+      {canRecord ? (
+        <Card padded={false} className="overflow-visible">
           <div className="border-b border-sand-200 px-4 py-3 sm:px-5">
-            <p className="text-sm font-semibold text-primary-900">Mark stock as damaged</p>
+            <p className="text-sm font-semibold text-primary-900">Send a return</p>
             <p className="mt-0.5 text-[11px] text-primary-500">
-              Take only the damaged units out of a batch. The rest stays usable, and the damaged
-              units wait here for a decision.
+              Choose where it is going, then add each drug and why it is going back.
             </p>
           </div>
-          <form onSubmit={submitDamage} className="space-y-3 px-4 py-3 sm:px-5">
+
+          <form onSubmit={submitReturn} className="space-y-3 px-4 py-3 sm:px-5">
             <div>
-              <label className="field-label" htmlFor="damage-batch">
-                Batch
+              <label className="field-label" htmlFor="return-destination">
+                Where is it going
               </label>
               <select
-                id="damage-batch"
+                id="return-destination"
                 className="field"
-                value={damageForm.batchId}
-                onChange={(event) =>
-                  setDamageForm((current) => ({
-                    ...current,
-                    batchId: event.target.value,
-                    quantity: ''
-                  }))
-                }
+                value={destination}
+                onChange={(event) => setDestination(event.target.value)}
               >
-                <option value="">Select a batch</option>
-                {availableBatches.map((batch) => (
-                  <option key={batch.batchId} value={batch.batchId}>
-                    {batch.drugName} · {batch.batchNumber} ·{' '}
-                    {formatQuantity(batch.quantity)} {batch.unitOfMeasure} · expires{' '}
-                    {formatDate(batch.expiryDate)}
+                {destinations.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.name}
                   </option>
                 ))}
               </select>
+              {chosenDestination?.hint ? (
+                <p className="mt-1 text-[11px] text-primary-400">{chosenDestination.hint}</p>
+              ) : null}
             </div>
 
+            <div className="relative">
+              <label className="field-label" htmlFor="return-drug">
+                Drug and batch
+              </label>
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary-300"
+                  aria-hidden="true"
+                />
+                <input
+                  id="return-drug"
+                  className="field pl-9"
+                  value={search}
+                  placeholder="Type a drug name or batch number"
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPickedId('');
+                    setSearchOpen(true);
+                  }}
+                  onFocus={() => setSearchOpen(true)}
+                  onBlur={() => setTimeout(() => setSearchOpen(false), 180)}
+                />
+              </div>
+
+              {searchOpen && searchTerm.length >= 2 ? (
+                <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-sand-200 bg-white shadow-lg">
+                  {searchResults.length === 0 ? (
+                    <li className="px-3 py-2 text-xs text-primary-500">
+                      No batch in this store matches that name.
+                    </li>
+                  ) : null}
+                  {searchResults.map((batch) => (
+                    <li key={batch.batchId} className="border-b border-sand-100 last:border-0">
+                      <button
+                        type="button"
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setPickedId(batch.batchId);
+                          setSearch(batch.drugName);
+                          setSearchOpen(false);
+                          setLineForm((current) => ({ ...current, quantity: '' }));
+                        }}
+                        className="flex w-full flex-col items-start gap-0.5 px-3 py-2 text-left transition hover:bg-sand-50"
+                      >
+                        <span className="text-xs font-semibold text-primary-900">
+                          {batch.drugName}
+                        </span>
+                        <span className="text-[11px] text-primary-500">
+                          Batch {batch.batchNumber} · {formatQuantity(batch.quantity)}{' '}
+                          {batch.unitOfMeasure} · expires {formatDate(batch.expiryDate)}
+                          {batch.expiryDate && batch.expiryDate < today() ? ' · expired' : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+
+            {pickedBatch ? (
+              <div className="flex items-start justify-between gap-2 rounded-xl border border-leaf-200 bg-leaf-50 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-primary-900">
+                    {pickedBatch.drugName}
+                  </p>
+                  <p className="truncate text-[11px] text-primary-600">
+                    Batch {pickedBatch.batchNumber} · {formatQuantity(pickedBatch.quantity)}{' '}
+                    {pickedBatch.unitOfMeasure} on hand · expires{' '}
+                    {formatDate(pickedBatch.expiryDate)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={resetLine}
+                  className="shrink-0 rounded-lg p-1 text-primary-500 transition hover:bg-white"
+                  aria-label="Clear the chosen batch"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+
             <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="field-label" htmlFor="return-reason">
+                  Why is it going back
+                </label>
+                <select
+                  id="return-reason"
+                  className="field"
+                  value={lineForm.reason}
+                  onChange={(event) =>
+                    setLineForm((current) => ({ ...current, reason: event.target.value }))
+                  }
+                >
+                  {returnReasons.map((reason) => (
+                    <option key={reason.value} value={reason.value}>
+                      {reason.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <Input
                 label={
-                  damagedBatch
-                    ? `Quantity (max ${formatQuantity(damagedBatch.quantity)})`
+                  pickedBatch
+                    ? `Quantity (max ${formatQuantity(pickedBatch.quantity)})`
                     : 'Quantity'
                 }
-                name="damageQuantity"
+                name="returnQuantity"
                 type="number"
                 min="0"
                 step="any"
-                value={damageForm.quantity}
+                value={lineForm.quantity}
                 onChange={(event) =>
-                  setDamageForm((current) => ({ ...current, quantity: event.target.value }))
+                  setLineForm((current) => ({ ...current, quantity: event.target.value }))
                 }
                 placeholder="0"
-              />
-              <Input
-                label="What happened"
-                name="damageReason"
-                value={damageForm.reason}
-                placeholder="Broken while moving"
-                onChange={(event) =>
-                  setDamageForm((current) => ({ ...current, reason: event.target.value }))
-                }
+                error={quantityTooBig ? 'More than this batch holds' : ''}
               />
             </div>
 
-            {damageError ? (
-              <p className="text-xs font-medium text-maroon-600">{damageError}</p>
+            <Input
+              label={
+                lineForm.reason === 'other'
+                  ? 'What is the reason (required)'
+                  : 'What happened (optional)'
+              }
+              name="returnDetail"
+              value={lineForm.detail}
+              placeholder={
+                lineForm.reason === 'other' ? 'Explain why it is going back' : 'Bottle broke while unloading'
+              }
+              onChange={(event) =>
+                setLineForm((current) => ({ ...current, detail: event.target.value }))
+              }
+            />
+
+            {goingToCentre && pickedExpired ? (
+              <p className="rounded-lg border border-maroon-200 bg-maroon-50 px-3 py-2 text-[11px] text-maroon-700">
+                This lot has expired, so it can only go back to the LG store.
+              </p>
             ) : null}
 
-            <Button type="submit" size="sm" loading={damageSaving}>
-              Move into quarantine
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={addLine}
+              disabled={!pickedBatch}
+            >
+              Add to this return
             </Button>
+
+            {startError ? (
+              <p className="text-xs font-medium text-maroon-600">{startError}</p>
+            ) : null}
+
+            {lines.length > 0 ? (
+              <div className="rounded-xl border border-sand-200 bg-sand-50 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-primary-500">
+                  Going to {chosenDestination?.name}
+                </p>
+                <ul className="mt-2 divide-y divide-sand-200">
+                  {lines.map((line) => (
+                    <li key={line.batchId} className="flex items-start gap-2 py-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-semibold text-primary-900">
+                          {line.drugName}
+                        </p>
+                        <p className="truncate text-[11px] text-primary-500">
+                          {formatQuantity(line.quantity)} {line.unitOfMeasure} · Batch{' '}
+                          {line.batchNumber} · expires {formatDate(line.expiryDate)}
+                        </p>
+                        <p className="truncate text-[11px] text-primary-500">
+                          {line.reasonLabel}
+                          {line.detail ? ` - ${line.detail}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeLine(line.batchId)}
+                        className="shrink-0 rounded-lg p-1 text-maroon-500 transition hover:bg-white"
+                        aria-label={`Remove ${line.drugName}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <Button type="submit" size="sm" loading={startSaving} className="mt-2 w-full">
+                  Send return to {chosenDestination?.name}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-[11px] text-primary-400">
+                Nothing added yet. Pick a drug above, then add it to the return.
+              </p>
+            )}
           </form>
         </Card>
       ) : null}
 
-      <Card padded={false}>
-        {loading ? (
-          <div className="divide-y divide-sand-100">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <div key={index} className="px-4 py-4 sm:px-5">
-                <div className="h-4 w-1/2 animate-pulse rounded bg-sand-200" />
-              </div>
-            ))}
+      {items.length > 0 ? (
+        <Card padded={false}>
+          <div className="flex items-center gap-2 border-b border-sand-200 px-4 py-3 sm:px-5">
+            <RotateCcw className="h-4 w-4 text-primary-400" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-primary-900">Set aside earlier</p>
+              <p className="mt-0.5 text-[11px] text-primary-500">
+                Stock taken out of use before returns were sent directly. Send it on now.
+              </p>
+            </div>
           </div>
-        ) : null}
 
-        {!loading && items.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-14 text-center sm:px-5">
-            <PackageX className="h-6 w-6 text-leaf-400" aria-hidden="true" />
-            <p className="text-sm text-primary-500">
-              No damaged stock is waiting for a decision.
-            </p>
-          </div>
-        ) : null}
-
-        {!loading && items.length > 0 ? (
           <ul className="divide-y divide-sand-100">
             {items.map((item) => (
               <li key={item.batchId} className="px-4 py-3.5 sm:px-5">
@@ -433,8 +635,8 @@ export default function DamagePage() {
                       {item.batchNumber} · {item.drugCode} · expires {formatDate(item.expiryDate)}
                     </p>
                     <p className="mt-1 text-[11px] font-medium text-primary-600">
-                      {formatQuantity(item.quantity)} {item.unitOfMeasure} held ·{' '}
-                      {item.sourceReference ? `from ${item.sourceReference}` : 'source not recorded'}
+                      {formatQuantity(item.quantity)} {item.unitOfMeasure} held
+                      {item.holdReason ? ` · ${item.holdReason}` : ''}
                     </p>
                     {canRecord ? (
                       <button
@@ -442,55 +644,46 @@ export default function DamagePage() {
                         onClick={() => openDecision(item)}
                         className="mt-1.5 rounded-lg border border-primary-200 px-2.5 py-1 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-50"
                       >
-                        Record decision
+                        Decide what happens
                       </button>
                     ) : null}
                   </div>
-                  <div className="shrink-0 space-y-1 text-right">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        item.expired
-                          ? 'border-maroon-200 bg-maroon-50 text-maroon-700'
-                          : item.overdue
-                            ? 'border-amber-200 bg-amber-50 text-amber-700'
-                            : 'border-leaf-200 bg-leaf-50 text-primary-700'
-                      }`}
-                    >
-                      {item.expired
-                        ? 'Expired'
-                        : item.overdue
-                          ? `${item.ageDays} days held`
-                          : `${item.ageDays} day(s) held`}
-                    </span>
-                    <p className="text-[11px] text-primary-400">
-                      received {formatDate(item.receivedDate)}
-                    </p>
-                  </div>
+                  <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                    {item.expired ? 'Expired' : `${item.ageDays} day(s)`}
+                  </span>
                 </div>
 
                 {selected && selected.batchId === item.batchId ? (
                   <form
-                    onSubmit={submit}
+                    onSubmit={submitDecision}
                     className="mt-3 space-y-3 rounded-xl border border-sand-200 bg-sand-50 p-3"
                   >
                     <div>
-                      <label className="field-label" htmlFor={`damage-decision-${item.batchId}`}>
-                        Decision
-                      </label>
-                      <select
-                        id={`damage-decision-${item.batchId}`}
-                        className="field"
-                        value={form.disposition}
-                        onChange={(event) =>
-                          setForm((current) => ({ ...current, disposition: event.target.value }))
-                        }
-                      >
-                        <option value="restocked" disabled={item.expired}>
-                          Return to usable stock
-                        </option>
-                        <option value="written_off">Write off</option>
-                        <option value="returned">Returned to sender</option>
-                      </select>
+                      <span className="field-label">Where does it go</span>
+                      <div className="flex flex-wrap gap-2">
+                        {legacyDecisions.map((option) => {
+                          const disabled = item.expired && option.value === 'restocked';
+                          const active = form.disposition === option.value;
+                          return (
+                            <button
+                              key={option.value}
+                              type="button"
+                              disabled={disabled}
+                              onClick={() =>
+                                setForm((current) => ({ ...current, disposition: option.value }))
+                              }
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                active
+                                  ? 'border-primary-400 bg-white text-primary-900'
+                                  : 'border-sand-300 bg-white text-primary-600 hover:text-primary-900'
+                              } disabled:cursor-not-allowed disabled:opacity-40`}
+                            >
+                              <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -519,41 +712,6 @@ export default function DamagePage() {
                       />
                     </div>
 
-                    {form.disposition === 'written_off' ? (
-                      <div>
-                        <span className="field-label">Who bears the loss</span>
-                        <div className="flex gap-2">
-                          {[
-                            { value: 'sender', label: 'Sender replaces it' },
-                            { value: 'receiver', label: 'This facility accepts it' }
-                          ].map((option) => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              onClick={() =>
-                                setForm((current) => ({ ...current, lossBearer: option.value }))
-                              }
-                              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                                form.lossBearer === option.value
-                                  ? 'border-primary-400 bg-white text-primary-900'
-                                  : 'border-sand-300 bg-white text-primary-600 hover:text-primary-900'
-                              }`}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {form.disposition === 'returned' ? (
-                      <p className="rounded-lg border border-sand-200 bg-white px-3 py-2 text-[11px] text-primary-600">
-                        The stock leaves this store and travels as in-transit stock. It cannot be
-                        issued by anyone until the sender signs it back in, and the sender will see
-                        who agreed to it and your note.
-                      </p>
-                    ) : null}
-
                     <Input
                       label="Note"
                       name="note"
@@ -577,7 +735,7 @@ export default function DamagePage() {
                         size="sm"
                         onClick={() => {
                           setSelectedId(null);
-                          setForm(emptyForm);
+                          setForm(emptyLegacyForm);
                           setFormError('');
                         }}
                       >
@@ -589,172 +747,38 @@ export default function DamagePage() {
               </li>
             ))}
           </ul>
-        ) : null}
-      </Card>
+        </Card>
+      ) : null}
 
       <Card padded={false}>
-        <div className="flex items-center justify-between gap-2 border-b border-sand-200 px-4 py-3 sm:px-5">
-          <div className="flex items-center gap-2">
-            <Truck className="h-4 w-4 text-primary-400" aria-hidden="true" />
-            <p className="text-sm font-semibold text-primary-900">Returns in transit</p>
+        <div className="flex items-center gap-2 border-b border-sand-200 px-4 py-3 sm:px-5">
+          <AlertTriangle className="h-4 w-4 text-primary-400" aria-hidden="true" />
+          <div>
+            <p className="text-sm font-semibold text-primary-900">Recent returns</p>
+            <p className="mt-0.5 text-[11px] text-primary-500">
+              What left this store and where it went.
+            </p>
           </div>
-          <span className="text-[11px] text-primary-400">
-            {returns ? `${formatQuantity(returns.totalQuantity)} units` : 'Loading'}
-          </span>
         </div>
 
         {loading ? (
-          <div className="px-4 py-4 sm:px-5">
-            <div className="h-4 w-2/3 animate-pulse rounded bg-sand-200" />
-          </div>
-        ) : null}
-
-        {!loading && inTransit.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-4 py-10 text-center sm:px-5">
-            <PackageCheck className="h-6 w-6 text-leaf-400" aria-hidden="true" />
-            <p className="text-sm text-primary-500">
-              No damaged stock has been sent to this store yet.
-            </p>
-          </div>
-        ) : null}
-
-        {!loading && inTransit.length > 0 ? (
-          <ul className="divide-y divide-sand-100">
-            {inTransit.map((item) => (
-              <li key={item.batchId} className="px-4 py-3.5 sm:px-5">
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-primary-900">
-                      {item.drugName}
-                    </p>
-                    <p className="truncate text-xs text-primary-500">
-                      {item.batchNumber} · expires {formatDate(item.expiryDate)} ·{' '}
-                      {formatQuantity(item.quantity)} {item.unitOfMeasure}
-                    </p>
-                    <p className="mt-1 text-[11px] font-medium text-primary-600">
-                      from {item.fromCentreName}
-                      {item.recordedByName ? ` · sent by ${item.recordedByName}` : ''}
-                      {item.supplierReference ? ` · ${item.supplierReference}` : ''}
-                    </p>
-                    {item.agreedWithName || item.note ? (
-                      <p className="mt-0.5 text-[11px] text-primary-500">
-                        {item.agreedWithName ? `agreed with ${item.agreedWithName}` : 'agreement recorded'}
-                        {item.note ? ` · ${item.note}` : ''}
-                      </p>
-                    ) : null}
-                    {canRecord ? (
-                      <button
-                        type="button"
-                        onClick={() => openReturn(item)}
-                        className="mt-1.5 rounded-lg border border-primary-200 px-2.5 py-1 text-[11px] font-semibold text-primary-700 transition hover:bg-primary-50"
-                      >
-                        Sign it back in
-                      </button>
-                    ) : null}
-                  </div>
-                  <div className="shrink-0 space-y-1 text-right">
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                        item.expired
-                          ? 'border-maroon-200 bg-maroon-50 text-maroon-700'
-                          : 'border-amber-200 bg-amber-50 text-amber-700'
-                      }`}
-                    >
-                      {item.expired ? 'Expired' : 'Awaiting arrival'}
-                    </span>
-                    <p className="text-[11px] text-primary-400">
-                      sent {formatDate(item.returnedAt)}
-                      {waitingDays(item.returnedAt) > 0
-                        ? ` · ${waitingDays(item.returnedAt)}d waiting`
-                        : ''}
-                    </p>
-                  </div>
-                </div>
-
-                {selectedReturn && selectedReturn.batchId === item.batchId ? (
-                  <form
-                    onSubmit={submitReturn}
-                    className="mt-3 space-y-3 rounded-xl border border-sand-200 bg-sand-50 p-3"
-                  >
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { value: 'restock', label: 'Back into usable stock', icon: RotateCcw },
-                        { value: 'write_off', label: 'Write off on arrival', icon: Trash2 }
-                      ].map((option) => {
-                        const disabled = !item.allowedOutcomes.includes(option.value);
-                        const active = returnForm.outcome === option.value;
-                        const Icon = option.icon;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            disabled={disabled}
-                            onClick={() =>
-                              setReturnForm((current) => ({ ...current, outcome: option.value }))
-                            }
-                            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
-                              active
-                                ? 'border-primary-400 bg-white text-primary-900'
-                                : 'border-sand-300 bg-white text-primary-600 hover:text-primary-900'
-                            } disabled:cursor-not-allowed disabled:opacity-40`}
-                          >
-                            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                            {option.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {item.expired ? (
-                      <p className="rounded-lg border border-maroon-200 bg-maroon-50 px-3 py-2 text-[11px] text-maroon-700">
-                        This lot expired before it arrived, so it can only be written off.
-                      </p>
-                    ) : null}
-
-                    <Input
-                      label="Note"
-                      name="returnNote"
-                      value={returnForm.note}
-                      placeholder="What you found when it arrived"
-                      onChange={(event) =>
-                        setReturnForm((current) => ({ ...current, note: event.target.value }))
-                      }
-                    />
-
-                    {returnError ? (
-                      <p className="text-xs font-medium text-maroon-600">{returnError}</p>
-                    ) : null}
-
-                    <div className="flex flex-wrap gap-2">
-                      <Button type="submit" size="sm" loading={returnSaving}>
-                        Sign it in
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setReturnId(null);
-                          setReturnForm(emptyReceipt);
-                          setReturnError('');
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                ) : null}
-              </li>
+          <div className="divide-y divide-sand-100">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="px-4 py-4 sm:px-5">
+                <div className="h-4 w-1/2 animate-pulse rounded bg-sand-200" />
+              </div>
             ))}
-          </ul>
-        ) : null}
-      </Card>
-
-      {history.length > 0 ? (
-        <Card padded={false}>
-          <div className="flex items-center gap-2 border-b border-sand-200 px-4 py-3 sm:px-5">
-            <AlertTriangle className="h-4 w-4 text-primary-400" aria-hidden="true" />
-            <p className="text-sm font-semibold text-primary-900">Recent decisions</p>
           </div>
+        ) : null}
+
+        {!loading && history.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-4 py-12 text-center sm:px-5">
+            <PackageX className="h-6 w-6 text-leaf-400" aria-hidden="true" />
+            <p className="text-sm text-primary-500">No stock has been sent back yet.</p>
+          </div>
+        ) : null}
+
+        {!loading && history.length > 0 ? (
           <ul className="divide-y divide-sand-100">
             {history.map((record) => (
               <li key={record.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
@@ -763,26 +787,28 @@ export default function DamagePage() {
                     {record.drugName}
                   </p>
                   <p className="truncate text-xs text-primary-500">
-                    {formatQuantity(record.quantity)} {record.unitOfMeasure} · {record.batchNumber}
+                    {formatQuantity(record.quantity)} {record.unitOfMeasure} · Batch{' '}
+                    {record.batchNumber}
+                    {record.expiryDate ? ` · expires ${formatDate(record.expiryDate)}` : ''}
                     {record.sourceReference ? ` · from ${record.sourceReference}` : ''}
                   </p>
-                  <p className="mt-1 text-[11px] text-primary-500">
-                    agreed with {record.agreedWithName} · {record.note}
-                  </p>
+                  <p className="mt-1 truncate text-[11px] text-primary-500">{record.note}</p>
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-[11px] font-semibold text-primary-700">
-                    {titleCase(record.disposition)}
+                    {record.disposition === 'returned'
+                      ? 'Sent'
+                      : record.disposition === 'written_off'
+                        ? 'Written off'
+                        : 'Back in stock'}
                   </p>
                   <p className="text-[11px] text-primary-400">
-                    {record.disposition === 'written_off'
-                      ? record.lossBearer === 'sender'
-                        ? 'sender replaces'
-                        : 'facility accepts'
-                      : record.disposition === 'returned'
-                        ? record.returnStatus === 'received'
-                          ? `signed in · ${titleCase(record.returnOutcome || '')}`
-                          : `in transit to ${record.returnToName || 'the sender'}`
+                    {record.disposition === 'returned'
+                      ? record.returnStatus === 'received'
+                        ? `signed in · ${titleCase(record.returnOutcome || '')}`
+                        : `on its way to ${record.returnToName || 'the LG store'}`
+                      : record.disposition === 'written_off'
+                        ? 'loss recorded'
                         : 'back in use'}
                   </p>
                   <p className="text-[11px] text-primary-400">
@@ -792,8 +818,8 @@ export default function DamagePage() {
               </li>
             ))}
           </ul>
-        </Card>
-      ) : null}
+        ) : null}
+      </Card>
     </div>
   );
 }

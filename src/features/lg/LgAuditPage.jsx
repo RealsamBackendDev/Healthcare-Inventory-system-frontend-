@@ -53,7 +53,7 @@ export default function LgAuditPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary-900">Audit trail</h1>
           <p className="mt-1 text-sm text-primary-600">
-            Everything done at the warehouse and by your centres, with who did it and when.
+            Everything done at the LG store and by your centres, with who did it and when.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={load} loading={loading}>
@@ -146,7 +146,7 @@ export default function LgAuditPage() {
                     <p className="mt-0.5 text-[11px] text-primary-400">
                       {row.actorFullName || 'System'}
                       {row.actorRoleCode ? ` (${titleCase(row.actorRoleCode)})` : ''} ·{' '}
-                      {row.centreName || 'Warehouse'} · {titleCase(row.entityType)}
+                      {row.centreName || 'LG store'} · {titleCase(row.entityType)}
                     </p>
                   </div>
                   <p className="shrink-0 text-[11px] text-primary-500">{formatDateTime(row.createdAt)}</p>

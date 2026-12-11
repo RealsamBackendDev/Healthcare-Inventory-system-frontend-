@@ -192,7 +192,7 @@ export default function LgOrdersPage() {
         <div>
           <h1 className="text-lg font-bold text-primary-900">Orders</h1>
           <p className="text-xs text-primary-500">
-            Turn a finalized consolidation into an order for what the warehouse cannot cover
+            Turn a finalized consolidation into an order for what the LG store cannot cover
           </p>
         </div>
         <div className="flex gap-2">
@@ -400,7 +400,7 @@ export default function LgOrdersPage() {
                 <div className="mt-4 flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => openReceipt(detail)} disabled={busy}>
                     <Check className="h-4 w-4" aria-hidden="true" />
-                    Receive into warehouse
+                    Receive into LG store
                   </Button>
                   {detail.status === 'submitted' ? (
                     <Button variant="danger" size="sm" onClick={() => setShowCancel((current) => !current)}>
@@ -536,7 +536,7 @@ export default function LgOrdersPage() {
               {detail.receipts && detail.receipts.length > 0 ? (
                 <div className="mt-4">
                   <p className="text-xs font-semibold uppercase tracking-wide text-primary-400">
-                    Warehouse receipts
+                    Store receipts
                   </p>
                   <ul className="mt-1 space-y-1 text-xs text-primary-600">
                     {detail.receipts.map((receipt) => (

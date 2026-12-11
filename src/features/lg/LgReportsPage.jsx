@@ -9,7 +9,7 @@ import { formatCurrency, formatQuantity } from '../../utils/format.js';
 
 const tabs = [
   { value: 'demand', label: 'Demand', withStatus: true },
-  { value: 'warehouse', label: 'Warehouse stock', withStatus: false },
+  { value: 'warehouse', label: 'LG store stock', withStatus: false },
   { value: 'dispatches', label: 'Dispatches', withStatus: true },
   { value: 'receipts', label: 'Receipts', withStatus: false },
   { value: 'damage', label: 'Damage & returns', withStatus: false }
@@ -92,8 +92,8 @@ export default function LgReportsPage() {
     { label: 'Awaiting review', value: summary?.pendingRequests ?? '—' },
     { label: 'Approved to dispatch', value: summary?.approvedRequests ?? '—' },
     { label: 'In transit', value: summary?.inTransit ?? '—' },
-    { label: 'Warehouse units', value: summary ? formatQuantity(summary.warehouseQuantity) : '—' },
-    { label: 'Warehouse value', value: summary ? formatCurrency(summary.warehouseValue) : '—' },
+    { label: 'Store units', value: summary ? formatQuantity(summary.warehouseQuantity) : '—' },
+    { label: 'Store value', value: summary ? formatCurrency(summary.warehouseValue) : '—' },
     { label: 'Facilities', value: summary?.facilityCount ?? '—' }
   ];
 
@@ -102,7 +102,7 @@ export default function LgReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-primary-900">Local government reports</h1>
-          <p className="text-xs text-primary-500">Demand, warehouse stock and distribution</p>
+          <p className="text-xs text-primary-500">Demand, LG store stock and distribution</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={loadReport} loading={loading}>

@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Plus, RefreshCw, Search, Trash2, Truck, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, CheckCircle2, PackagePlus, Plus, RefreshCw, Search, Trash2, Truck, X } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Input from '../../components/ui/Input.jsx';
 import LgShell from './LgShell.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 import * as lgService from '../../services/lg.service.js';
+import * as vendorRequestsService from '../../services/vendorRequests.service.js';
 import { PERMISSIONS } from '../../utils/permissions.js';
-import { formatDate, formatQuantity, titleCase } from '../../utils/format.js';
+import { formatCurrency, formatDate, formatQuantity, titleCase } from '../../utils/format.js';
 
 const tabs = [
   { value: '', label: 'All' },
@@ -26,6 +27,7 @@ export default function LgRequestsPage() {
   const canReview = hasPermission(PERMISSIONS.REQUISITIONS_LG_REVIEW);
   const canDispatch = hasPermission(PERMISSIONS.DISPATCHES_POST);
   const canCloseDiscrepancies = hasPermission(PERMISSIONS.DISCREPANCIES_CLOSE);
+  const canReceiveVendorStock = hasPermission(PERMISSIONS.WAREHOUSE_RECEIVE);
 
   const [status, setStatus] = useState('pending_approval');
   const [requests, setRequests] = useState([]);
@@ -55,6 +57,8 @@ export default function LgRequestsPage() {
   const [shortClosing, setShortClosing] = useState(false);
   const [shortQuantities, setShortQuantities] = useState({});
   const [shortReason, setShortReason] = useState('');
+  const [vendorError, setVendorError] = useState('');
+  const [receivingVendorStock, setReceivingVendorStock] = useState(false);
 
   const loadList = useCallback(async () => {
     setLoading(true);
@@ -72,6 +76,14 @@ export default function LgRequestsPage() {
   useEffect(() => {
     loadList();
   }, [loadList]);
+
+  useEffect(() => {
+    if (!notice) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setNotice(''), 7000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const loadDetail = useCallback(async (requisitionId) => {
     setDetailLoading(true);
@@ -110,6 +122,7 @@ export default function LgRequestsPage() {
       setDispatching(false);
       setShowReject(false);
       setRejectReason('');
+      setVendorError('');
     } catch (loadError) {
       setError(loadError.message || 'The requisition could not be loaded.');
     } finally {
@@ -117,9 +130,14 @@ export default function LgRequestsPage() {
     }
   }, []);
 
+  const detailRef = useRef(null);
+
   const openRequest = (requisitionId) => {
     setSelectedId(requisitionId);
     loadDetail(requisitionId);
+    window.requestAnimationFrame(() => {
+      detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   };
 
   const refreshAfterAction = async () => {
@@ -212,8 +230,11 @@ export default function LgRequestsPage() {
 
     setBusy(true);
     try {
-      await lgService.approveRequest(selectedId, 'Approved by the Logistician', items);
+      await lgService.approveRequest(selectedId, 'Approved by the LG store', items);
       setNotice('Requisition approved. Only the approved quantities can be dispatched.');
+      if (status === 'pending_approval') {
+        setStatus('approved');
+      }
       await refreshAfterAction();
     } catch (actionError) {
       setError(actionError.message || 'The requisition could not be approved.');
@@ -253,11 +274,28 @@ export default function LgRequestsPage() {
       const key = dispatchKey || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
       setDispatchKey(key);
 
-      const result = await lgService.dispatchRequest(selectedId, {
-        notes: dispatchNotes || null,
-        clientRequestId: key,
-        items
-      });
+      const send = (thresholdApproved) =>
+        lgService.dispatchRequest(selectedId, {
+          notes: dispatchNotes || null,
+          clientRequestId: key,
+          thresholdApproved,
+          items
+        });
+
+      let result;
+      try {
+        result = await send(false);
+      } catch (thresholdError) {
+        if (!/threshold/i.test(thresholdError.message || '')) {
+          throw thresholdError;
+        }
+        if (!window.confirm(`${thresholdError.message}.\n\nPost this dispatch anyway?`)) {
+          setBusy(false);
+          return;
+        }
+        result = await send(true);
+      }
+
       setNotice(`Dispatch ${result.dispatchNumber} posted to ${result.centreName}.`);
       setDispatchKey('');
       setDispatching(false);
@@ -328,6 +366,24 @@ export default function LgRequestsPage() {
     }
   };
 
+  const receiveVendorStock = async () => {
+    if (!detail?.vendorRequest) return;
+    setReceivingVendorStock(true);
+    setVendorError('');
+    try {
+      const result = await vendorRequestsService.receiveRequest(detail.vendorRequest.id, {});
+      setNotice(
+        `${result.receiptNumber} posted. The vendor's supply is now in the LG store, ready to dispatch to the facility.`
+      );
+      await loadDetail(selectedId);
+      await loadList();
+    } catch (receiveError) {
+      setVendorError(receiveError.message || 'The vendor delivery could not be received.');
+    } finally {
+      setReceivingVendorStock(false);
+    }
+  };
+
   const openDiscrepancies = (detail?.discrepancies || []).filter((entry) => entry.status === 'open');
 
   const outstandingTotal = (detail?.items || []).reduce(
@@ -336,6 +392,11 @@ export default function LgRequestsPage() {
   );
   const pendingDispatchItems = (detail?.items || []).filter(
     (item) => toNumber(item.outstandingQuantity) > 0
+  );
+  const vendorSupplyReady = Boolean(
+    detail?.vendorRequest &&
+      ['received', 'partially_received'].includes(detail.vendorRequest.status) &&
+      toNumber(detail.vendorRequest.receivedQuantity) > 0
   );
 
   return (
@@ -352,7 +413,20 @@ export default function LgRequestsPage() {
       </div>
 
       {error ? <Alert tone="error" className="mt-4">{error}</Alert> : null}
-      {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
+      {notice ? (
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-leaf-200 bg-leaf-50 px-3.5 py-2.5 text-sm text-primary-700">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <p className="flex-1 leading-relaxed">{notice}</p>
+          <button
+            type="button"
+            onClick={() => setNotice('')}
+            aria-label="Dismiss message"
+            className="rounded-lg p-1 text-primary-400 transition hover:bg-leaf-100"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
 
       <div className="mt-4 flex gap-1 overflow-x-auto">
         {tabs.map((tab) => (
@@ -409,7 +483,7 @@ export default function LgRequestsPage() {
                 </button>
               </li>
             ))}
-            {!loading && requests.length === 0 ? (
+            {!loading && requests.length === 0 && !selectedId ? (
               <li className="px-4 py-8 text-center text-xs text-primary-400">
                 Nothing here. Requests appear as soon as a facility submits them.
               </li>
@@ -417,7 +491,10 @@ export default function LgRequestsPage() {
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-sand-200 bg-white">
+        <section
+          ref={detailRef}
+          className="order-first scroll-mt-4 rounded-2xl border border-sand-200 bg-white lg:order-none"
+        >
           {!selectedId ? (
             <div className="px-4 py-10 text-center text-xs text-primary-400">
               Pick a request to review it.
@@ -773,7 +850,125 @@ export default function LgRequestsPage() {
                 </div>
               ) : null}
 
-              {canDispatch && detail.requisition.status === 'approved' && outstandingTotal > 0 ? (
+              {detail.requisition.status === 'approved' && detail.vendorRequest ? (
+                <div className="mt-3">
+                  {detail.vendorRequest ? (
+                    <div className="rounded-xl border border-sand-200 p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-primary-800">
+                            {detail.vendorRequest.vendorName}
+                          </p>
+                          <p className="text-[11px] text-primary-500">
+                            {detail.vendorRequest.reference} ·{' '}
+                            {detail.vendorRequest.receivedQuantity > 0
+                              ? `${formatQuantity(
+                                  detail.vendorRequest.receivedQuantity
+                                )} of ${formatQuantity(
+                                  detail.vendorRequest.requestedQuantity
+                                )} received into the store`
+                              : 'Waiting for the vendor to supply'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-sand-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary-600">
+                          {titleCase(detail.vendorRequest.status)}
+                        </span>
+                      </div>
+                      {(detail.vendorRequest.items || []).length > 0 ? (
+                        <>
+                          <p className="mt-3 text-xs text-primary-500">
+                            Incoming supply from this vendor. Receive it into the store, then
+                            dispatch it to the facility.
+                          </p>
+                          <div className="mt-2 overflow-x-auto rounded-xl border border-sand-200">
+                            <table className="min-w-full text-xs">
+                              <thead className="bg-sand-100 text-left text-[11px] uppercase tracking-wide text-primary-500">
+                                <tr>
+                                  <th className="px-3 py-2">Drug</th>
+                                  <th className="px-3 py-2">Batch</th>
+                                  <th className="px-3 py-2 text-right">Qty</th>
+                                  <th className="px-3 py-2 text-right">Price</th>
+                                  <th className="px-3 py-2">Expiry</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-sand-100">
+                                {(detail.vendorRequest.items || []).map((item) => (
+                                  <tr key={item.id}>
+                                    <td className="px-3 py-2">
+                                      <p className="font-semibold text-primary-800">
+                                        {item.drugName}
+                                      </p>
+                                      <p className="text-[11px] text-primary-400">
+                                        {item.unitOfMeasure}
+                                      </p>
+                                    </td>
+                                    <td className="px-3 py-2 text-primary-700">
+                                      {item.batchNumber || '—'}
+                                    </td>
+                                    <td className="px-3 py-2 text-right">
+                                      <p className="font-semibold text-primary-800">
+                                        {formatQuantity(item.confirmedQuantity)}
+                                      </p>
+                                      {toNumber(item.receivedQuantity) > 0 ? (
+                                        <p className="text-[11px] text-primary-400">
+                                          {formatQuantity(item.receivedQuantity)} received
+                                        </p>
+                                      ) : null}
+                                    </td>
+                                    <td className="px-3 py-2 text-right text-primary-700">
+                                      {item.unitPrice !== null
+                                        ? formatCurrency(item.unitPrice)
+                                        : '—'}
+                                    </td>
+                                    <td className="px-3 py-2 text-primary-600">
+                                      {item.expiryDate ? formatDate(item.expiryDate) : '—'}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          {canReceiveVendorStock &&
+                          ['confirmed', 'partially_received'].includes(detail.vendorRequest.status) &&
+                          (detail.vendorRequest.items || []).some(
+                            (item) => toNumber(item.remainingQuantity) > 0
+                          ) ? (
+                            <div className="mt-3 flex justify-end">
+                              <Button
+                                size="sm"
+                                onClick={receiveVendorStock}
+                                loading={receivingVendorStock}
+                              >
+                                <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                                Receive into the LG store
+                              </Button>
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+                      {vendorError ? (
+                        <p className="mt-2 text-xs text-maroon-600">{vendorError}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {detail.requisition.status === 'approved' &&
+              outstandingTotal > 0 &&
+              canDispatch &&
+              !vendorSupplyReady ? (
+                <p className="mt-3 text-[11px] text-primary-400">
+                  {detail.vendorRequest
+                    ? 'Dispatch opens once the vendor supply for this request is received into the LG store.'
+                    : 'Add this request to a vendor order on the Consolidations page first - the store only dispatches what came in for it.'}
+                </p>
+              ) : null}
+
+              {canDispatch &&
+              detail.requisition.status === 'approved' &&
+              outstandingTotal > 0 &&
+              vendorSupplyReady ? (
                 <div className="mt-4">
                   {dispatching ? (
                     <div className="space-y-3 rounded-xl border border-sand-200 p-3">
@@ -786,7 +981,7 @@ export default function LgRequestsPage() {
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm text-primary-800">{item.drugName}</p>
                             <p className="text-[11px] text-primary-400">
-                              Owing {formatQuantity(item.outstandingQuantity)} · warehouse{' '}
+                              Owing {formatQuantity(item.outstandingQuantity)} · store{' '}
                               {formatQuantity(item.warehouseQuantity)}
                               {toNumber(item.inTransitQuantity) > 0
                                 ? ` · ${formatQuantity(item.inTransitQuantity)} already on the road`

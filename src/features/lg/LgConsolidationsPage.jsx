@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Layers, RefreshCw } from 'lucide-react';
+import { Layers, RefreshCw, Truck } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import LgShell from './LgShell.jsx';
 import * as lgService from '../../services/lg.service.js';
+import * as vendorRequestsService from '../../services/vendorRequests.service.js';
+import * as vendorsService from '../../services/vendors.service.js';
 import { formatDateTime, formatQuantity, titleCase } from '../../utils/format.js';
 
 export default function LgConsolidationsPage() {
@@ -12,6 +14,8 @@ export default function LgConsolidationsPage() {
   const [selection, setSelection] = useState([]);
   const [preview, setPreview] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [vendors, setVendors] = useState([]);
+  const [vendorId, setVendorId] = useState('');
   const [mode, setMode] = useState('list');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -102,11 +106,37 @@ export default function LgConsolidationsPage() {
     setMode('list');
     setPreview(null);
     setError('');
+    setVendorId('');
     try {
       const result = await lgService.getConsolidation(consolidationId);
       setDetail(result);
+      if (result.status === 'finalized') {
+        const vendorRows = await vendorsService.listVendors({ status: 'registered', pageSize: 100 });
+        setVendors(vendorRows?.items || []);
+      }
     } catch (loadError) {
       setError(loadError.message || 'The consolidation could not be opened.');
+    }
+  };
+
+  const sendToVendor = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await vendorRequestsService.sendFromConsolidation({
+        consolidationId: detail.id,
+        vendorId,
+        mode: 'gap'
+      });
+      setNotice(
+        `${result.reference} sent to ${result.vendorName}. The vendor can now see it under Supply requests.`
+      );
+      setVendorId('');
+      await load();
+    } catch (sendError) {
+      setError(sendError.message || 'This demand could not be sent to the vendor.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -134,7 +164,7 @@ export default function LgConsolidationsPage() {
         <div>
           <h1 className="text-lg font-bold text-primary-900">Consolidations</h1>
           <p className="text-xs text-primary-500">
-            Combine approved requests from several facilities into one demand, with the warehouse gap
+            Combine approved requests from several facilities into one demand, with the LG store gap
           </p>
         </div>
         <div className="flex gap-2">
@@ -215,7 +245,7 @@ export default function LgConsolidationsPage() {
                     <tr className="text-left text-[11px] uppercase tracking-wide text-primary-400">
                       <th className="py-1 pr-3">Drug</th>
                       <th className="py-1 pr-3 text-right">Requested</th>
-                      <th className="py-1 pr-3 text-right">In warehouse</th>
+                      <th className="py-1 pr-3 text-right">In LG store</th>
                       <th className="py-1 text-right">Gap</th>
                     </tr>
                   </thead>
@@ -316,7 +346,7 @@ export default function LgConsolidationsPage() {
                   <p className="text-sm font-bold text-primary-800">{formatQuantity(detail.totalQuantity)}</p>
                 </div>
                 <div className="rounded-xl bg-primary-50 p-2">
-                  <p className="text-[11px] uppercase text-primary-400">In warehouse</p>
+                  <p className="text-[11px] uppercase text-primary-400">In LG store</p>
                   <p className="text-sm font-bold text-primary-800">
                     {formatQuantity(
                       detail.items.reduce((total, item) => total + item.warehouseQuantity, 0)
@@ -395,6 +425,38 @@ export default function LgConsolidationsPage() {
                     : `Cancelled by ${detail.cancelledByName || '—'} on ${formatDateTime(detail.cancelledAt)}`}
                 </p>
               )}
+
+              {detail.status === 'finalized' ? (
+                <div className="mt-4 rounded-xl border border-sand-200 p-3">
+                  <p className="text-sm font-semibold text-primary-800">Send this demand to a vendor</p>
+                  <p className="text-xs text-primary-500">
+                    Pick the vendor. The order goes to their portal at once, so they can dispatch it.
+                  </p>
+                  <label className="mt-3 block text-sm">
+                    <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-primary-500">
+                      Vendor
+                    </span>
+                    <select
+                      className="w-full rounded-xl border border-sand-200 bg-white px-3 py-2 text-sm text-primary-800"
+                      value={vendorId}
+                      onChange={(event) => setVendorId(event.target.value)}
+                    >
+                      <option value="">Select a registered vendor</option>
+                      {vendors.map((vendor) => (
+                        <option key={vendor.id} value={vendor.id}>
+                          {vendor.legalName} · {vendor.stockCount} stock line(s)
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="mt-3 flex justify-end">
+                    <Button size="sm" onClick={sendToVendor} disabled={!vendorId} loading={busy}>
+                      <Truck className="h-4 w-4" aria-hidden="true" />
+                      Send to vendor
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </>
           )}
         </section>

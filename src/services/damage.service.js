@@ -8,6 +8,8 @@ export const recordDamageDisposition = (batchId, payload) =>
 export const markStockDamaged = (batchId, payload) =>
   post(`/stock/damage/${batchId}/quarantine`, payload);
 
+export const sendReturn = (payload) => post('/stock/returns', payload);
+
 export const listDamageLots = () => get('/stock/damage/lots');
 
 export const listReturnsInTransit = () => get('/stock/damage/returns');

@@ -400,45 +400,17 @@ export default function RequisitionDetailDrawer({
             {requisition.closedAt ? <p>Closed {formatDateTime(requisition.closedAt)}</p> : null}
           </div>
 
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowHistory((current) => !current)}
-              aria-expanded={showHistory}
-              className="flex w-full items-center justify-between text-xs font-semibold text-primary-500"
-            >
-              <span>History ({events.length})</span>
-              <span>{showHistory ? 'Hide' : 'Show'}</span>
-            </button>
-            {showHistory && events.length > 0 ? (
-              <ul className="mt-2 max-h-52 space-y-2 overflow-y-auto">
-                {events.map((event) => (
-                  <li key={event.id} className="flex gap-2 text-xs text-primary-600">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-leaf-400" />
-                    <span>
-                      <span className="font-semibold text-primary-800">
-                        {titleCase(event.eventType)}
-                      </span>{' '}
-                      by {event.actorFullName} · {formatDate(event.createdAt)}
-                      {event.comment ? ` — ${event.comment}` : ''}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-
           {awaitingOic ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
               {canApprove
-                ? 'Change any quantity, add a drug the staff missed or remove one, then approve. The Logistician only sees what you approve here.'
-                : 'Waiting for the OIC to approve this request before it goes to the Logistician.'}
+                ? 'Change any quantity, add a drug the staff missed or remove one, then approve. The LG store only sees what you approve here.'
+                : 'Waiting for the OIC to approve this request before it goes to the LG store.'}
             </p>
           ) : null}
 
           {awaitingLogistician ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Sent to the Logistician. Waiting for the request to be reviewed and dispatched.
+              Sent to the LG store. Waiting for the request to be reviewed and dispatched.
             </p>
           ) : null}
 
@@ -473,7 +445,7 @@ export default function RequisitionDetailDrawer({
                   : canClose
                     ? 'Close request'
                     : canApprove
-                      ? 'Send to Logistician'
+                      ? 'Send to LG store'
                       : 'Submit for approval'}
               </Button>
             ) : null}
@@ -508,6 +480,34 @@ export default function RequisitionDetailDrawer({
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Delete draft
               </Button>
+            ) : null}
+          </div>
+
+          <div className="border-t border-sand-200 pt-4">
+            <button
+              type="button"
+              onClick={() => setShowHistory((current) => !current)}
+              aria-expanded={showHistory}
+              className="flex w-full items-center justify-between text-xs font-semibold text-primary-500"
+            >
+              <span>History ({events.length})</span>
+              <span>{showHistory ? 'Hide' : 'Show'}</span>
+            </button>
+            {showHistory && events.length > 0 ? (
+              <ul className="mt-2 max-h-52 space-y-2 overflow-y-auto">
+                {events.map((event) => (
+                  <li key={event.id} className="flex gap-2 text-xs text-primary-600">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-leaf-400" />
+                    <span>
+                      <span className="font-semibold text-primary-800">
+                        {titleCase(event.eventType)}
+                      </span>{' '}
+                      by {event.actorFullName} · {formatDate(event.createdAt)}
+                      {event.comment ? ` — ${event.comment}` : ''}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             ) : null}
           </div>
         </div>

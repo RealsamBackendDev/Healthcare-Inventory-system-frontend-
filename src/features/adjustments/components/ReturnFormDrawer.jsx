@@ -10,7 +10,7 @@ import { getDrugInventory } from '../../../services/inventory.service.js';
 import { formatDate, formatQuantity } from '../../../utils/format.js';
 
 const dispositions = [
-  { value: 'return_to_supplier', label: 'Return to supplier' },
+  { value: 'return_to_supplier', label: 'Return to supplier (via the LG store)' },
   { value: 'quarantined', label: 'Quarantine' },
   { value: 'blocked', label: 'Block from use' },
   { value: 'destroyed', label: 'Destroy' },

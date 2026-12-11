@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, Truck } from 'lucide-react';
+import Alert from '../../components/ui/Alert.jsx';
+import Button from '../../components/ui/Button.jsx';
+import Input from '../../components/ui/Input.jsx';
+import VendorShell from './VendorShell.jsx';
+import { useAuth } from '../../hooks/useAuth.js';
+import { PERMISSIONS } from '../../utils/permissions.js';
+import { formatCurrency, formatDate, formatQuantity } from '../../utils/format.js';
+import * as vendorPortalService from '../../services/vendorPortal.service.js';
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+export default function VendorDispatchPage() {
+  const { hasPermission } = useAuth();
+  const canManage = hasPermission(PERMISSIONS.VENDOR_STOCK_MANAGE);
+  const [stock, setStock] = useState([]);
+  const [dispatches, setDispatches] = useState([]);
+  const [picked, setPicked] = useState({});
+  const [form, setForm] = useState({ dispatchedDate: today(), notes: '' });
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [stockResult, dispatchResult] = await Promise.all([
+        vendorPortalService.listDispatchStock(),
+        vendorPortalService.listDispatches({ pageSize: 25 })
+      ]);
+      setStock(stockResult?.items || []);
+      setDispatches(dispatchResult?.items || []);
+    } catch (loadError) {
+      setError(loadError.message || 'Your stock could not be loaded.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const toggleLine = (line) => {
+    setPicked((current) => {
+      const next = { ...current };
+      if (next[line.id] !== undefined) {
+        delete next[line.id];
+        return next;
+      }
+      next[line.id] = String(line.quantityAvailable);
+      return next;
+    });
+  };
+
+  const setQuantity = (stockId, value) =>
+    setPicked((current) => ({ ...current, [stockId]: value }));
+
+  const chosenLines = stock.filter((line) => picked[line.id] !== undefined);
+  const totalQuantity = chosenLines.reduce((sum, line) => sum + Number(picked[line.id] || 0), 0);
+  const totalValue = chosenLines.reduce(
+    (sum, line) => sum + Number(picked[line.id] || 0) * Number(line.unitPrice),
+    0
+  );
+
+  const send = async () => {
+    setError('');
+    setNotice('');
+    const items = chosenLines
+      .map((line) => ({ stockId: line.id, quantity: Number(picked[line.id] || 0) }))
+      .filter((item) => item.quantity > 0);
+
+    if (items.length === 0) {
+      setError('Tick at least one batch and enter how much you are sending.');
+      return;
+    }
+
+    setSending(true);
+    try {
+      const result = await vendorPortalService.createDispatch({
+        dispatchedDate: form.dispatchedDate || today(),
+        notes: form.notes.trim() || null,
+        items
+      });
+      setNotice(
+        `${result.dispatch.dispatchNumber} sent to the logistician · ${formatQuantity(
+          result.dispatch.totalQuantity
+        )} units · ${formatCurrency(result.dispatch.totalValue)}.`
+      );
+      setPicked({});
+      setForm((current) => ({ ...current, notes: '' }));
+      await load();
+    } catch (sendError) {
+      setError(sendError.message || 'The stock could not be sent.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const availableTotal = useMemo(
+    () => stock.reduce((sum, line) => sum + Number(line.quantityAvailable), 0),
+    [stock]
+  );
+
+  return (
+    <VendorShell>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-primary-900">Send stock to logistician</h1>
+            <p className="mt-1 text-sm text-primary-600">
+              Move stock straight across without waiting for a supply request. The quantities leave your
+              stock as soon as you send.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={load} loading={loading}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
+            Refresh
+          </Button>
+        </div>
+
+        {error ? <Alert tone="error">{error}</Alert> : null}
+        {notice ? <Alert tone="success">{notice}</Alert> : null}
+
+        <section className="surface p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-primary-900">Your stock</h2>
+            <span className="text-xs text-primary-500">
+              {formatQuantity(availableTotal)} units in {stock.length} batch(es)
+            </span>
+          </div>
+
+          {loading && stock.length === 0 ? (
+            <p className="py-8 text-center text-xs text-primary-400">Loading your stock…</p>
+          ) : null}
+
+          {!loading && stock.length === 0 ? (
+            <p className="mt-3 rounded-2xl border border-dashed border-sand-300 px-3 py-6 text-center text-xs text-primary-500">
+              Nothing in stock to send. Post a GRN first.
+            </p>
+          ) : null}
+
+          <div className="mt-3 space-y-2">
+            {stock.map((line) => {
+              const checked = picked[line.id] !== undefined;
+              return (
+                <div
+                  key={line.id}
+                  className={`rounded-2xl border p-3 ${
+                    checked ? 'border-maroon-200 bg-maroon-50/40' : 'border-sand-200'
+                  }`}
+                >
+                  <label className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-4 w-4 shrink-0 rounded border-sand-300 text-maroon-600"
+                      checked={checked}
+                      onChange={() => toggleLine(line)}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-primary-900">{line.drugName}</p>
+                      <p className="text-[11px] text-primary-500">
+                        {[line.strength, line.dosageForm].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="text-xs text-primary-600">
+                        Batch {line.batchNumber} · expires {formatDate(line.expiryDate)}
+                      </p>
+                      <p className="text-xs text-primary-600">
+                        {formatQuantity(line.quantityAvailable)} left at{' '}
+                        {formatCurrency(line.unitPrice)}
+                      </p>
+                    </div>
+                  </label>
+
+                  {checked ? (
+                    <div className="mt-2 max-w-[12rem]">
+                      <Input
+                        label="Quantity sending"
+                        type="number"
+                        min="0"
+                        step="any"
+                        value={picked[line.id]}
+                        onChange={(event) => setQuantity(line.id, event.target.value)}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {canManage ? (
+          <section className="surface p-4 sm:p-5">
+            <h2 className="text-sm font-bold text-primary-900">Dispatch details</h2>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Date sent"
+                type="date"
+                value={form.dispatchedDate}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, dispatchedDate: event.target.value }))
+                }
+              />
+              <Input
+                label="Note to the logistician"
+                value={form.notes}
+                onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))}
+                placeholder="Optional, for example the vehicle or driver"
+              />
+            </div>
+
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl bg-sand-50 px-3 py-2">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-primary-500">
+                  Units sending
+                </dt>
+                <dd className="text-lg font-bold text-primary-900">{formatQuantity(totalQuantity)}</dd>
+              </div>
+              <div className="rounded-xl bg-sand-50 px-3 py-2">
+                <dt className="text-[11px] font-semibold uppercase tracking-wide text-primary-500">
+                  Value of stock
+                </dt>
+                <dd className="text-lg font-bold text-primary-900">{formatCurrency(totalValue)}</dd>
+              </div>
+            </dl>
+
+            <div className="mt-4 flex justify-end">
+              <Button onClick={send} loading={sending} disabled={chosenLines.length === 0}>
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                Send to logistician
+              </Button>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="surface p-4 sm:p-5">
+          <h2 className="text-sm font-bold text-primary-900">Sent already</h2>
+          {dispatches.length === 0 ? (
+            <p className="mt-2 text-xs text-primary-500">You have not sent any stock yet.</p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {dispatches.map((dispatch) => (
+                <div key={dispatch.id} className="rounded-2xl border border-sand-200 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-primary-900">
+                        {dispatch.dispatchNumber}
+                      </p>
+                      <p className="text-[11px] text-primary-500">
+                        {formatDate(dispatch.dispatchedDate)} · {dispatch.itemCount} batch(es)
+                      </p>
+                      {dispatch.notes ? (
+                        <p className="text-xs text-primary-600">{dispatch.notes}</p>
+                      ) : null}
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs font-semibold text-primary-900">
+                        {formatCurrency(dispatch.totalValue)}
+                      </p>
+                      <p className="text-[11px] text-primary-500">
+                        {formatQuantity(dispatch.totalQuantity)} units
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+    </VendorShell>
+  );
+}

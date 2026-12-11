@@ -7,6 +7,10 @@ import {
   Building2,
   Handshake,
   ClipboardList,
+  FileSearch,
+  FolderOpen,
+  FileText,
+  AlertTriangle,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -14,9 +18,12 @@ import {
   Pill,
   RefreshCw,
   ScrollText,
+  ShoppingBag,
   ShoppingCart,
   Truck,
+  Undo2,
   Users,
+  Wallet,
   Warehouse,
   X
 } from 'lucide-react';
@@ -37,7 +44,7 @@ const groups = [
     items: [
       {
         to: '/lg/warehouse',
-        label: 'Warehouse',
+        label: 'LG store',
         icon: Warehouse,
         permission: PERMISSIONS.LG_WAREHOUSE_VIEW
       },
@@ -70,6 +77,18 @@ const groups = [
         label: 'Transfers',
         icon: ArrowLeftRight,
         permission: PERMISSIONS.LG_TRANSFERS_MANAGE
+      },
+      {
+        to: '/lg/vendor-returns',
+        label: 'Returns',
+        icon: Undo2,
+        permission: PERMISSIONS.LG_WAREHOUSE_VIEW
+      },
+      {
+        to: '/lg/facility-accounts',
+        label: 'Facility accounts',
+        icon: Wallet,
+        permission: PERMISSIONS.FACILITY_ACCOUNTS_VIEW
       }
     ]
   },
@@ -86,6 +105,42 @@ const groups = [
         to: '/lg/vendor-requests',
         label: 'Vendor requests',
         icon: ClipboardList,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/rfqs',
+        label: 'Quotation requests',
+        icon: FileSearch,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/direct-purchases',
+        label: 'Direct purchases',
+        icon: ShoppingBag,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/papers',
+        label: 'Papers and approvals',
+        icon: FolderOpen,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/purchase-orders',
+        label: 'Purchase orders',
+        icon: FileText,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/discrepancy-cases',
+        label: 'Discrepancy cases',
+        icon: AlertTriangle,
+        permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
+      },
+      {
+        to: '/lg/vendor-performance',
+        label: 'Vendor performance',
+        icon: BarChart3,
         permission: PERMISSIONS.VENDOR_REQUESTS_VIEW
       }
     ]
@@ -198,7 +253,7 @@ export default function LgShell({ children }) {
               {activeLocalGovernment?.name || 'Local government'}
             </p>
             <p className="truncate text-[11px] uppercase tracking-wider text-primary-200">
-              LG Medical Warehouse
+              LG Medical Store
             </p>
           </div>
           <button

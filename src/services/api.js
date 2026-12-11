@@ -4,32 +4,32 @@ const SESSION_KEY = 'hcis.session';
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'REQUEST_FAILED', details = null } = {}) {
-      super(message);
-          this.name = 'ApiError';
-              this.status = status;
-                  this.code = code;
-                      this.details = details;
-                        }
-                        }
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
 
-                        export const getStoredSession = () => {
-                          try {
-                              const raw = window.localStorage.getItem(SESSION_KEY);
-                                  return raw ? JSON.parse(raw) : null;
-                                    } catch (error) {
-                                        return null;
-                                          }
-                                          };
+export const getStoredSession = () => {
+  try {
+    const raw = window.localStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) {
+    return null;
+  }
+};
 
-                                          export const storeSession = (session) => {
-                                            window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-                                            };
+export const storeSession = (session) => {
+  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+};
 
-                                            export const clearStoredSession = () => {
-                                              window.localStorage.removeItem(SESSION_KEY);
-                                              };
+export const clearStoredSession = () => {
+  window.localStorage.removeItem(SESSION_KEY);
+};
 
-                                              const sessionHeaders = (session) => {
+const sessionHeaders = (session) => {
   const headers = {};
   if (session?.token) {
     headers.Authorization = `Bearer ${session.token}`;
@@ -41,95 +41,95 @@ export class ApiError extends Error {
 };
 
 const parseBody = async (response) => {
-                                                const contentType = response.headers.get('content-type') || '';
-                                                  if (!contentType.includes('application/json')) {
-                                                      return null;
-                                                        }
-                                                          try {
-                                                              return await response.json();
-                                                                } catch (error) {
-                                                                    return null;
-                                                                      }
-                                                                      };
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    return null;
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    return null;
+  }
+};
 
-                                                                      const handleResponse = async (response, session) => {
-                                                                        const payload = await parseBody(response);
+const handleResponse = async (response, session) => {
+  const payload = await parseBody(response);
 
-                                                                          if (!response.ok || payload?.success === false) {
-                                                                              const details = payload?.error || {};
-                                                                                  if (response.status === 401 && session?.token) {
-                                                                                        clearStoredSession();
-                                                                                              window.dispatchEvent(new Event('hcis:session-expired'));
-                                                                                                  }
-                                                                                                      throw new ApiError(details.message || 'The request could not be completed.', {
-                                                                                                            status: response.status,
-                                                                                                                  code: details.code || 'REQUEST_FAILED',
-                                                                                                                        details: details.details || null
-                                                                                                                            });
-                                                                                                                              }
+  if (!response.ok || payload?.success === false) {
+    const details = payload?.error || {};
+    if (response.status === 401 && session?.token) {
+      clearStoredSession();
+      window.dispatchEvent(new Event('hcis:session-expired'));
+    }
+    throw new ApiError(details.message || 'The request could not be completed.', {
+      status: response.status,
+      code: details.code || 'REQUEST_FAILED',
+      details: details.details || null
+    });
+  }
 
-                                                                                                                                return payload?.data ?? null;
-                                                                                                                                };
+  return payload?.data ?? null;
+};
 
-                                                                                                                                export const request = async (path, { method = 'GET', body, headers = {}, signal } = {}) => {
-                                                                                                                                  const session = getStoredSession();
-                                                                                                                                    const requestHeaders = { Accept: 'application/json', ...headers };
+export const request = async (path, { method = 'GET', body, headers = {}, signal } = {}) => {
+  const session = getStoredSession();
+  const requestHeaders = { Accept: 'application/json', ...headers };
+  const options = { method, headers: requestHeaders, signal };
+
+  if (body instanceof FormData) {
+    // The browser sets the multipart boundary itself.
+    options.body = body;
+  } else if (body !== undefined) {
+    requestHeaders['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+
   Object.assign(requestHeaders, sessionHeaders(session));
-                                                                                                                                      const options = { method, headers: requestHeaders, signal };
 
-                                                                                                                                        if (body !== undefined) {
-                                                                                                                                            requestHeaders['Content-Type'] = 'application/json';
-                                                                                                                                                options.body = JSON.stringify(body);
-                                                                                                                                                  }
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, options);
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw error;
+    }
+    throw new ApiError('Cannot reach the server. Check that the API is running and try again.', {
+      code: 'NETWORK_ERROR'
+    });
+  }
 
-                                                                                                                                                    if (session?.token) {
-                                                                                                                                                        requestHeaders.Authorization = `Bearer ${session.token}`;
-                                                                                                                                                          }
+  return handleResponse(response, session);
+};
 
-                                                                                                                                                            let response;
-                                                                                                                                                              try {
-                                                                                                                                                                  response = await fetch(`${BASE_URL}${path}`, options);
-                                                                                                                                                                    } catch (error) {
-                                                                                                                                                                        if (error.name === 'AbortError') {
-                                                                                                                                                                              throw error;
-                                                                                                                                                                                  }
-                                                                                                                                                                                      throw new ApiError('Cannot reach the server. Check that the API is running and try again.', {
-                                                                                                                                                                                            code: 'NETWORK_ERROR'
-                                                                                                                                                                                                });
-                                                                                                                                                                                                  }
+export const uploadFile = async (path, file, fieldName = 'file') => {
+  const session = getStoredSession();
+  const formData = new FormData();
+  formData.append(fieldName, file);
 
-                                                                                                                                                                                                    return handleResponse(response, session);
-                                                                                                                                                                                                    };
+  let response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: 'POST',
+      headers: sessionHeaders(session),
+      body: formData
+    });
+  } catch (error) {
+    throw new ApiError('The file could not be uploaded. Check your connection and try again.', {
+      code: 'NETWORK_ERROR'
+    });
+  }
 
-                                                                                                                                                                                                    export const uploadFile = async (path, file, fieldName = 'file') => {
-                                                                                                                                                                                                      const session = getStoredSession();
-                                                                                                                                                                                                        const formData = new FormData();
-                                                                                                                                                                                                          formData.append(fieldName, file);
+  return handleResponse(response, session);
+};
 
-                                                                                                                                                                                                            let response;
-                                                                                                                                                                                                              try {
-                                                                                                                                                                                                                  response = await fetch(`${BASE_URL}${path}`, {
-                                                                                                                                                                                                                        method: 'POST',
-                                                                                                                                                                                                                              headers: sessionHeaders(session),
-                                                                                                                                                                                                                                    body: formData
-                                                                                                                                                                                                                                        });
-                                                                                                                                                                                                                                          } catch (error) {
-                                                                                                                                                                                                                                              throw new ApiError('The file could not be uploaded. Check your connection and try again.', {
-                                                                                                                                                                                                                                                    code: 'NETWORK_ERROR'
-                                                                                                                                                                                                                                                        });
-                                                                                                                                                                                                                                                          }
+export const get = (path, options) => request(path, { ...options, method: 'GET' });
 
-                                                                                                                                                                                                                                                            return handleResponse(response, session);
-                                                                                                                                                                                                                                                            };
+export const post = (path, body, options) => request(path, { ...options, method: 'POST', body });
 
-                                                                                                                                                                                                                                                            export const get = (path, options) => request(path, { ...options, method: 'GET' });
+export const patch = (path, body, options) => request(path, { ...options, method: 'PATCH', body });
 
-                                                                                                                                                                                                                                                            export const post = (path, body, options) => request(path, { ...options, method: 'POST', body });
+export const put = (path, body, options) => request(path, { ...options, method: 'PUT', body });
 
-                                                                                                                                                                                                                                                            export const patch = (path, body, options) => request(path, { ...options, method: 'PATCH', body });
+export const remove = (path, options) => request(path, { ...options, method: 'DELETE' });
 
-                                                                                                                                                                                                                                                            export const put = (path, body, options) => request(path, { ...options, method: 'PUT', body });
-
-                                                                                                                                                                                                                                                            export const remove = (path, options) => request(path, { ...options, method: 'DELETE' });
-
-                                                                                                                                                                                                                                                            export { BASE_URL, SESSION_KEY };
+export { BASE_URL, SESSION_KEY };

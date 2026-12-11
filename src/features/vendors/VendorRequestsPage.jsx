@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, Send, Trash2, Truck } from 'lucide-react';
+import { Check, Download, PackagePlus, RefreshCw, Send, Trash2, Truck } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Input from '../../components/ui/Input.jsx';
@@ -12,16 +12,24 @@ import * as vendorsService from '../../services/vendors.service.js';
 
 const statusTone = {
   draft: 'text-primary-500',
+  pending_approval: 'text-amber-600',
   sent: 'text-leaf-600',
   accepted: 'text-amber-600',
   confirmed: 'text-primary-700',
+  partially_received: 'text-leaf-600',
+  received: 'text-leaf-700',
+  closed_short: 'text-maroon-600',
   declined: 'text-maroon-600',
   cancelled: 'text-primary-400'
 };
 
+const receivedStatuses = ['confirmed', 'partially_received', 'received'];
+
 export default function VendorRequestsPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, user } = useAuth();
   const canManage = hasPermission(PERMISSIONS.VENDOR_REQUESTS_MANAGE);
+  const canReceive = hasPermission(PERMISSIONS.WAREHOUSE_RECEIVE);
+  const canApprove = hasPermission(PERMISSIONS.VENDOR_REQUESTS_APPROVE);
 
   const [requests, setRequests] = useState([]);
   const [candidates, setCandidates] = useState([]);
@@ -30,14 +38,23 @@ export default function VendorRequestsPage() {
   const [mode, setMode] = useState('list');
   const [consolidationId, setConsolidationId] = useState('');
   const [vendorId, setVendorId] = useState('');
-  const [requestMode, setRequestMode] = useState('gap');
+  const [requestMode, setRequestMode] = useState('full');
   const [notes, setNotes] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [showCancel, setShowCancel] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [showReject, setShowReject] = useState(false);
+  const [approvalLimit, setApprovalLimit] = useState(null);
+  const [limitDraft, setLimitDraft] = useState('');
+  const [savingLimit, setSavingLimit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [quality, setQuality] = useState({});
+  const [showCloseShort, setShowCloseShort] = useState(false);
+  const [closeReason, setCloseReason] = useState('');
+  const [downloading, setDownloading] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,6 +62,13 @@ export default function VendorRequestsPage() {
     try {
       const result = await vendorRequestsService.listRequests();
       setRequests(result?.items || []);
+      try {
+        const setting = await vendorRequestsService.getApprovalSetting();
+        setApprovalLimit(setting?.limit ?? null);
+        setLimitDraft(setting?.limit === null ? '' : String(setting.limit));
+      } catch (settingError) {
+        setApprovalLimit(null);
+      }
     } catch (loadError) {
       setError(loadError.message || 'Vendor requests could not be loaded.');
     } finally {
@@ -61,7 +85,7 @@ export default function VendorRequestsPage() {
     setDetail(null);
     setConsolidationId('');
     setVendorId('');
-    setRequestMode('gap');
+    setRequestMode('full');
     setNotes('');
     setError('');
     setNotice('');
@@ -98,6 +122,29 @@ export default function VendorRequestsPage() {
     }
   };
 
+  const sendNewRequest = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const created = await vendorRequestsService.sendFromConsolidation({
+        consolidationId,
+        vendorId,
+        mode: requestMode,
+        notes: notes.trim() || null
+      });
+      setNotice(`${created.reference} sent to ${created.vendorName}. It is on the vendor portal now.`);
+      setMode('list');
+      setDetail(created);
+      setConsolidationId('');
+      setVendorId('');
+      await load();
+    } catch (sendError) {
+      setError(sendError.message || 'The request could not be sent.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openDetail = async (requestId) => {
     setMode('list');
     setShowCancel(false);
@@ -108,6 +155,38 @@ export default function VendorRequestsPage() {
       setDetail(result);
     } catch (loadError) {
       setError(loadError.message || 'The request could not be opened.');
+    }
+  };
+
+  const receiveStock = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const items = outstandingLines.map((item) => {
+        const entry = quality[item.id] || {};
+        const rejected = Number(entry.rejected || 0);
+        const damaged = Number(entry.damaged || 0);
+        return {
+          itemId: item.id,
+          acceptedQuantity: Math.max(0, Number(item.remainingQuantity) - rejected - damaged),
+          rejectedQuantity: rejected,
+          damagedQuantity: damaged,
+          note: entry.note || null
+        };
+      });
+      const result = await vendorRequestsService.receiveRequest(detail.id, { items });
+      setDetail(result);
+      setQuality({});
+      setNotice(
+        result.fullyReceived
+          ? `${result.receiptNumber} posted. Everything the vendor confirmed is in the LG store now.`
+          : `${result.receiptNumber} posted. The rest of this request is still outstanding.`
+      );
+      await load();
+    } catch (receiveError) {
+      setError(receiveError.message || 'The receipt could not be posted.');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -150,6 +229,113 @@ export default function VendorRequestsPage() {
     }
   };
 
+  const approveNow = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await vendorRequestsService.approveRequest(detail.id);
+      setDetail(result);
+      setNotice(`${result.reference} approved and sent to ${result.vendorName}.`);
+      await load();
+    } catch (approveError) {
+      setError(approveError.message || 'The request could not be approved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rejectNow = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await vendorRequestsService.rejectRequest(detail.id, rejectReason.trim());
+      setDetail(result);
+      setNotice(`${result.reference} went back to draft. The builder can change it.`);
+      setShowReject(false);
+      setRejectReason('');
+      await load();
+    } catch (rejectError) {
+      setError(rejectError.message || 'The request could not be rejected.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveLimit = async () => {
+    setSavingLimit(true);
+    setError('');
+    try {
+      const setting = await vendorRequestsService.updateApprovalSetting(Number(limitDraft));
+      setApprovalLimit(setting?.limit ?? null);
+      setNotice(
+        `Approval limit saved. A request of ${formatCurrency(setting.limit)} or more now needs a second person.`
+      );
+    } catch (limitError) {
+      setError(limitError.message || 'The limit could not be saved.');
+    } finally {
+      setSavingLimit(false);
+    }
+  };
+
+  const outstandingLines = (detail?.items || []).filter(
+    (item) => Number(item.remainingQuantity) > 0
+  );
+  const missingBatchLines = outstandingLines.filter(
+    (item) => !item.batchNumber || !item.expiryDate
+  );
+  const acceptedOf = (item) => {
+    const entry = quality[item.id] || {};
+    return Math.max(
+      0,
+      Number(item.remainingQuantity) - Number(entry.rejected || 0) - Number(entry.damaged || 0)
+    );
+  };
+  const setQualityValue = (itemId, key, value) =>
+    setQuality((current) => ({
+      ...current,
+      [itemId]: { ...(current[itemId] || {}), [key]: value }
+    }));
+  const closeShortNow = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await vendorRequestsService.closeShortRequest(detail.id, closeReason.trim());
+      setDetail(result);
+      setShowCloseShort(false);
+      setCloseReason('');
+      setNotice(
+        `${result.reference} closed short. ${formatQuantity(
+          result.closedShortQuantity
+        )} unit(s) stayed unsupplied.`
+      );
+      await load();
+    } catch (closeError) {
+      setError(closeError.message || 'The request could not be closed short.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const downloadReport = async (format) => {
+    setDownloading(format);
+    setError('');
+    try {
+      const blob = await vendorRequestsService.downloadRequestsReport({}, format);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `vendor-procurement-report.${format === 'excel' ? 'xlsx' : format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      setNotice('Download started. Check your Downloads folder.');
+    } catch (downloadError) {
+      setError(downloadError.message || 'The report could not be downloaded.');
+    } finally {
+      setDownloading('');
+    }
+  };
+
   return (
     <LgShell>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -164,6 +350,24 @@ export default function VendorRequestsPage() {
             <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Refresh
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadReport('csv')}
+            loading={downloading === 'csv'}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            CSV
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadReport('excel')}
+            loading={downloading === 'excel'}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Excel
+          </Button>
           {canManage ? (
             <Button size="sm" onClick={openNew}>
               <Send className="h-4 w-4" aria-hidden="true" />
@@ -175,6 +379,61 @@ export default function VendorRequestsPage() {
 
       {error ? <Alert tone="error" className="mt-4">{error}</Alert> : null}
       {notice ? <Alert tone="success" className="mt-4">{notice}</Alert> : null}
+      {requests.filter((request) => request.status === 'draft').length > 0 ? (
+        <Alert tone="info" className="mt-4">
+          {requests.filter((request) => request.status === 'draft').length} draft request(s) are not
+          sent yet, so the vendor cannot see them. Open one in the list and press Send to vendor.
+        </Alert>
+      ) : null}
+      {requests.filter((request) => request.status === 'pending_approval').length > 0 ? (
+        <Alert tone="info" className="mt-4">
+          {requests.filter((request) => request.status === 'pending_approval').length} request(s)
+          wait for approval. A second person must approve one before the vendor sees it.
+        </Alert>
+      ) : null}
+      {canApprove ? (
+        <section className="mt-4 rounded-2xl border border-sand-200 bg-white p-4">
+          <p className="text-sm font-bold text-primary-900">Approval limit</p>
+          <p className="text-xs text-primary-500">
+            A vendor request of this value or more waits for a second person. Set it to 0 to
+            approve every request.
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="w-48">
+              <Input
+                label="Limit"
+                type="number"
+                min="0"
+                step="any"
+                value={limitDraft}
+                onChange={(event) => setLimitDraft(event.target.value)}
+              />
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={saveLimit}
+              loading={savingLimit}
+              disabled={limitDraft === '' || Number(limitDraft) < 0}
+            >
+              Save limit
+            </Button>
+            {approvalLimit !== null ? (
+              <p className="pb-2 text-xs text-primary-500">
+                Now {formatCurrency(approvalLimit)}
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+      {canManage && detail?.status === 'draft' ? (
+        <div className="mt-2 flex justify-end">
+          <Button size="sm" onClick={() => act('send')} loading={busy}>
+            <Truck className="h-4 w-4" aria-hidden="true" />
+            Send {detail.reference} to {detail.vendorName}
+          </Button>
+        </div>
+      ) : null}
 
       {mode === 'new' ? (
         <section className="mt-4 rounded-2xl border border-sand-200 bg-white p-4">
@@ -196,8 +455,9 @@ export default function VendorRequestsPage() {
                 <option value="">Select a consolidation</option>
                 {candidates.map((candidate) => (
                   <option key={candidate.consolidationId} value={candidate.consolidationId}>
-                    {candidate.reference} · {formatQuantity(candidate.gapQuantity)} short of{' '}
-                    {formatQuantity(candidate.totalQuantity)}
+                    {candidate.reference} ·{' '}
+                    {formatQuantity(candidate.outstandingQuantity ?? candidate.totalQuantity)} left to
+                    order of {formatQuantity(candidate.totalQuantity)}
                   </option>
                 ))}
               </select>
@@ -205,7 +465,7 @@ export default function VendorRequestsPage() {
 
             {candidates.length === 0 ? (
               <p className="text-xs text-primary-400">
-                Every finalized consolidation already has a vendor request. Finalize another one first.
+                Every finalized consolidation is fully on a vendor request. Finalize another one first.
               </p>
             ) : null}
 
@@ -260,12 +520,22 @@ export default function VendorRequestsPage() {
                 Close
               </Button>
               <Button
+                variant="outline"
                 size="sm"
                 onClick={createRequest}
                 disabled={!consolidationId || !vendorId}
                 loading={busy}
               >
                 Save draft
+              </Button>
+              <Button
+                size="sm"
+                onClick={sendNewRequest}
+                disabled={!consolidationId || !vendorId}
+                loading={busy}
+              >
+                <Truck className="h-4 w-4" aria-hidden="true" />
+                Send to vendor
               </Button>
             </div>
           </div>
@@ -298,8 +568,11 @@ export default function VendorRequestsPage() {
                   </div>
                   <p className="mt-1 text-xs text-primary-500">
                     {formatQuantity(request.requestedQuantity)} units asked
-                    {request.status === 'confirmed'
+                    {receivedStatuses.includes(request.status)
                       ? ` · ${formatQuantity(request.confirmedQuantity)} confirmed`
+                      : ''}
+                    {request.receivedQuantity > 0
+                      ? ` · ${formatQuantity(request.receivedQuantity)} received`
                       : ''}
                   </p>
                 </button>
@@ -341,7 +614,7 @@ export default function VendorRequestsPage() {
                 </Alert>
               ) : null}
 
-              {detail.status !== 'confirmed' && detail.requestedValue > 0 ? (
+              {!receivedStatuses.includes(detail.status) && detail.requestedValue > 0 ? (
                 <p className="mt-3 text-xs text-primary-600">
                   Expected value at the vendor's prices:{' '}
                   <strong className="font-semibold text-primary-800">
@@ -378,6 +651,9 @@ export default function VendorRequestsPage() {
                       <th className="py-1 pr-3">Drug</th>
                       <th className="py-1 pr-3 text-right">Asked</th>
                       <th className="py-1 pr-3 text-right">Confirmed</th>
+                      {receivedStatuses.includes(detail.status) ? (
+                        <th className="py-1 pr-3 text-right">Received</th>
+                      ) : null}
                       <th className="py-1 pr-3 text-right">Price</th>
                       <th className="py-1 pr-3 text-right">Value</th>
                       {detail.status === 'draft' && canManage ? <th className="py-1">&nbsp;</th> : null}
@@ -393,6 +669,11 @@ export default function VendorRequestsPage() {
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
+                          {item.batchNumber ? (
+                            <p className="text-xs text-primary-400">
+                              Batch {item.batchNumber} · exp {item.expiryDate}
+                            </p>
+                          ) : null}
                         </td>
                         <td className="py-2 pr-3 text-right text-primary-700">
                           {formatQuantity(item.requestedQuantity)}
@@ -400,6 +681,11 @@ export default function VendorRequestsPage() {
                         <td className="py-2 pr-3 text-right font-semibold text-primary-800">
                           {item.confirmedQuantity === null ? '—' : formatQuantity(item.confirmedQuantity)}
                         </td>
+                        {receivedStatuses.includes(detail.status) ? (
+                          <td className="py-2 pr-3 text-right text-primary-700">
+                            {formatQuantity(item.receivedQuantity)}
+                          </td>
+                        ) : null}
                         <td className="py-2 pr-3 text-right text-primary-700">
                           {item.unitPrice === null ? '—' : formatCurrency(item.unitPrice)}
                         </td>
@@ -429,6 +715,173 @@ export default function VendorRequestsPage() {
                 </table>
               </div>
 
+              {detail.receivedQuantity > 0 ? (
+                <p className="mt-3 text-xs text-primary-600">
+                  {formatQuantity(detail.receivedQuantity)} units received into the LG store at{' '}
+                  {formatCurrency(detail.receivedValue)}
+                  {detail.receivedAt ? ` · ${formatDateTime(detail.receivedAt)}` : ''}
+                  {detail.receivedByName ? ` · ${detail.receivedByName}` : ''}
+                </p>
+              ) : null}
+              {(detail.items || []).some(
+                (item) => item.rejectedQuantity > 0 || item.damagedQuantity > 0
+              ) ? (
+                <p className="mt-1 text-xs text-maroon-600">
+                  Kept out of stock:{' '}
+                  {formatQuantity(
+                    (detail.items || []).reduce(
+                      (total, item) => total + Number(item.rejectedQuantity || 0),
+                      0
+                    )
+                  )}{' '}
+                  rejected,{' '}
+                  {formatQuantity(
+                    (detail.items || []).reduce(
+                      (total, item) => total + Number(item.damagedQuantity || 0),
+                      0
+                    )
+                  )}{' '}
+                  damaged.
+                </p>
+              ) : null}
+
+              {canReceive && ['confirmed', 'partially_received'].includes(detail.status) ? (
+                <div className="mt-4 rounded-xl border border-sand-200 p-3">
+                  <p className="text-sm font-semibold text-primary-800">
+                    Receive the vendor's delivery
+                  </p>
+                  <p className="text-xs text-primary-500">
+                    The vendor confirmed the batch, expiry, quantity and price, so the receipt is
+                    posted exactly as confirmed — nothing to type. Store cost and every
+                    centre's selling price follow automatically.
+                  </p>
+
+                  <ul className="mt-3 space-y-2">
+                    {outstandingLines.map((item) => (
+                      <li key={item.id} className="rounded-xl border border-sand-200 p-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-primary-800">
+                              {item.drugName}
+                            </p>
+                            <p className="text-xs text-primary-400">
+                              {item.batchNumber ? `Batch ${item.batchNumber}` : 'No batch from the vendor'}
+                              {' · '}
+                              {item.expiryDate ? `expires ${item.expiryDate}` : 'no expiry from the vendor'}
+                            </p>
+                          </div>
+                          <p className="whitespace-nowrap text-xs text-primary-600">
+                            {formatQuantity(item.remainingQuantity)} at {formatCurrency(item.unitPrice)}
+                          </p>
+                        </div>
+                        <div className="mt-2 grid grid-cols-3 gap-2">
+                          <label className="text-[11px] font-semibold uppercase tracking-wide text-primary-400">
+                            Accepted
+                            <input
+                              readOnly
+                              value={formatQuantity(acceptedOf(item))}
+                              className="mt-1 w-full rounded-lg border border-sand-200 bg-primary-50 px-2 py-1 text-sm text-primary-700"
+                            />
+                          </label>
+                          <label className="text-[11px] font-semibold uppercase tracking-wide text-primary-400">
+                            Rejected
+                            <input
+                              type="number"
+                              min="0"
+                              max={Number(item.remainingQuantity)}
+                              value={quality[item.id]?.rejected ?? ''}
+                              onChange={(event) =>
+                                setQualityValue(item.id, 'rejected', event.target.value)
+                              }
+                              className="mt-1 w-full rounded-lg border border-sand-200 px-2 py-1 text-sm text-primary-800"
+                            />
+                          </label>
+                          <label className="text-[11px] font-semibold uppercase tracking-wide text-primary-400">
+                            Damaged
+                            <input
+                              type="number"
+                              min="0"
+                              max={Number(item.remainingQuantity)}
+                              value={quality[item.id]?.damaged ?? ''}
+                              onChange={(event) =>
+                                setQualityValue(item.id, 'damaged', event.target.value)
+                              }
+                              className="mt-1 w-full rounded-lg border border-sand-200 px-2 py-1 text-sm text-primary-800"
+                            />
+                          </label>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {missingBatchLines.length > 0 ? (
+                    <Alert tone="error" className="mt-3">
+                      The vendor has not confirmed a batch for{' '}
+                      {missingBatchLines.map((item) => item.drugName).join(', ')}. Ask the vendor to
+                      confirm again before you receive.
+                    </Alert>
+                  ) : null}
+
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      onClick={receiveStock}
+                      loading={busy}
+                      disabled={missingBatchLines.length > 0}
+                    >
+                      <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                      Receive all into the LG store
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {canManage && detail.status === 'partially_received' ? (
+                <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-sm font-semibold text-primary-800">Balance not supplied</p>
+                  <p className="text-xs text-primary-600">
+                    {formatQuantity(detail.outstandingQuantity)} unit(s),{' '}
+                    {formatCurrency(detail.outstandingValue)} are still open. Close the request
+                    short when the vendor will not send the balance.
+                  </p>
+                  {showCloseShort ? (
+                    <div className="mt-3">
+                      <Input
+                        label="Why did the balance not come?"
+                        value={closeReason}
+                        onChange={(event) => setCloseReason(event.target.value)}
+                      />
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={closeReason.trim().length < 3}
+                          onClick={closeShortNow}
+                          loading={busy}
+                        >
+                          Close short
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-2 flex justify-end">
+                      <Button variant="outline" size="sm" onClick={() => setShowCloseShort(true)}>
+                        Close the balance short
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {detail.closedShortQuantity > 0 ? (
+                <p className="mt-3 text-xs text-maroon-600">
+                  Closed short: {formatQuantity(detail.closedShortQuantity)} unit(s),{' '}
+                  {formatCurrency(detail.closedShortValue)} did not arrive
+                  {detail.closedShortReason ? ` — ${detail.closedShortReason}` : ''}
+                  {detail.closedShortByName ? ` · ${detail.closedShortByName}` : ''}
+                </p>
+              ) : null}
+
               {detail.vendorNote ? (
                 <p className="mt-3 text-xs text-primary-600">Vendor note: {detail.vendorNote}</p>
               ) : null}
@@ -437,6 +890,86 @@ export default function VendorRequestsPage() {
               ) : null}
               {detail.cancelReason ? (
                 <p className="mt-3 text-xs text-maroon-600">Cancelled: {detail.cancelReason}</p>
+              ) : null}
+              {detail.approvalStatus === 'rejected' ? (
+                <p className="mt-3 text-xs text-maroon-600">
+                  Approval rejected
+                  {detail.approvalDecidedByName ? ` by ${detail.approvalDecidedByName}` : ''}
+                  {detail.approvalNote ? `: ${detail.approvalNote}` : ''}
+                </p>
+              ) : null}
+              {detail.approvalStatus === 'approved' ? (
+                <p className="mt-3 text-xs text-leaf-600">
+                  Approved
+                  {detail.approvalDecidedByName ? ` by ${detail.approvalDecidedByName}` : ''}
+                  {detail.approvalDecidedAt
+                    ? ` on ${formatDateTime(detail.approvalDecidedAt)}`
+                    : ''}
+                </p>
+              ) : null}
+
+              {detail.status === 'pending_approval' ? (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="text-sm font-semibold text-primary-800">
+                    Waiting for approval
+                  </p>
+                  <p className="text-xs text-primary-600">
+                    The value is {formatCurrency(detail.requestedValue)}. The vendor cannot see this
+                    request until a second person approves it.
+                  </p>
+                  {detail.createdByName ? (
+                    <p className="mt-1 text-xs text-primary-500">
+                      Built by {detail.createdByName}. The same person cannot approve it.
+                    </p>
+                  ) : null}
+                  {canApprove ? (
+                    user && detail.createdById && detail.createdById === user.id ? (
+                      <p className="mt-2 text-xs text-amber-700">
+                        You built this request, so ask another approver to open it.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <Button size="sm" onClick={approveNow} loading={busy}>
+                            <Check className="h-4 w-4" aria-hidden="true" />
+                            Approve and send to vendor
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="sm"
+                            onClick={() => setShowReject((open) => !open)}
+                          >
+                            Send back
+                          </Button>
+                        </div>
+                        {showReject ? (
+                          <div className="mt-3">
+                            <Input
+                              label="Why is it sent back?"
+                              value={rejectReason}
+                              onChange={(event) => setRejectReason(event.target.value)}
+                            />
+                            <div className="mt-2 flex justify-end">
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                disabled={rejectReason.trim().length < 3}
+                                onClick={rejectNow}
+                                loading={busy}
+                              >
+                                Confirm send back
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </>
+                    )
+                  ) : (
+                    <p className="mt-2 text-xs text-primary-500">
+                      Ask a manager with the approval permission to open it.
+                    </p>
+                  )}
+                </div>
               ) : null}
 
               {canManage && ['draft', 'sent', 'accepted'].includes(detail.status) ? (

@@ -11,7 +11,7 @@ const styles = {
 const labels = {
   draft: 'Draft',
   pending_oic: 'Waiting for OIC approval',
-  pending_approval: 'Sent to Logistician',
+  pending_approval: 'Sent to LG store',
   approved: 'Approved',
   rejected: 'Rejected',
   cancelled: 'Cancelled',

@@ -68,7 +68,7 @@ export default function LgOverviewPage() {
           <p className="mt-1 text-xs text-primary-500">Each with its own facility store</p>
         </div>
         <div className="rounded-2xl border border-sand-200 bg-white p-4">
-          <p className="text-[11px] uppercase tracking-[0.14em] text-primary-400">LG warehouse</p>
+          <p className="text-[11px] uppercase tracking-[0.14em] text-primary-400">LG store</p>
           <p className="mt-2 text-sm font-semibold text-primary-800">{warehouse?.name || 'Not set up'}</p>
           <p className="mt-1 text-xs text-primary-500">{warehouse?.code || 'Provisioned with the seed'}</p>
         </div>
@@ -77,7 +77,7 @@ export default function LgOverviewPage() {
           <p className="mt-2 text-sm font-semibold text-primary-800">
             {overview?.settings?.length || 0} configured
           </p>
-          <p className="mt-1 text-xs text-primary-500">Warehouse, expiry and review windows</p>
+          <p className="mt-1 text-xs text-primary-500">Store, expiry and review windows</p>
         </div>
       </div>
 
@@ -114,7 +114,7 @@ export default function LgOverviewPage() {
       <section className="mt-6 rounded-2xl border border-sand-200 bg-white">
         <div className="flex items-center gap-2 border-b border-sand-200 px-4 py-3">
           <Warehouse className="h-4 w-4 text-primary-600" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-primary-800">Warehouse thresholds</h2>
+          <h2 className="text-sm font-semibold text-primary-800">Store thresholds</h2>
         </div>
         <ul className="divide-y divide-sand-100">
           {(overview?.settings || []).map((setting) => (

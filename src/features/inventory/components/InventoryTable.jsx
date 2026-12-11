@@ -70,8 +70,18 @@ export default function InventoryTable({ items, loading, onSelect, selectedId })
                 <td className="whitespace-nowrap px-3 py-3 text-right text-primary-600">
                   {formatQuantity(item.minimumStockLevel)}
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 text-right text-primary-600">
-                  {item.batchCount}
+                <td className="max-w-[16rem] px-3 py-3 text-left text-[11px] leading-5 text-primary-600">
+                  {item.batchNumbers && item.batchNumbers.length > 0 ? (
+                    <ul className="space-y-0.5">
+                      {item.batchNumbers.map((number) => (
+                        <li key={number} className="truncate">
+                          {number}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="text-primary-400">No batch</span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-3 py-3">
                   <StockStatusBadge status={item.stockStatus} />
@@ -97,6 +107,18 @@ export default function InventoryTable({ items, loading, onSelect, selectedId })
             >
               <div className="min-w-0 flex-1">
                 <ProductLine item={item} />
+                {item.batchNumbers && item.batchNumbers.length > 0 ? (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {item.batchNumbers.map((number) => (
+                      <span
+                        key={number}
+                        className="rounded-md bg-sand-100 px-1.5 py-0.5 text-[10px] font-medium text-primary-700"
+                      >
+                        {number}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <StockStatusBadge status={item.stockStatus} />
                   <span className="text-[11px] text-primary-500">

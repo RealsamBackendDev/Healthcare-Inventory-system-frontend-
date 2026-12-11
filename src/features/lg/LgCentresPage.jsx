@@ -83,7 +83,7 @@ export default function LgCentresPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary-900">Centres</h1>
           <p className="mt-1 text-sm text-primary-600">
-            Every health centre supplied by this local government warehouse.
+            Every health centre supplied by this local government's LG store.
           </p>
         </div>
         <div className="flex gap-2">

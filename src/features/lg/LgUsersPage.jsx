@@ -133,7 +133,7 @@ export default function LgUsersPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-primary-900">Users</h1>
           <p className="mt-1 text-sm text-primary-600">
-            Warehouse officers and the store keepers at your centres.
+            LG store officers and the store keepers at your centres.
           </p>
         </div>
         <div className="flex gap-2">

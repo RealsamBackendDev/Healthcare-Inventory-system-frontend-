@@ -9,7 +9,7 @@ import { formatDate, formatQuantity } from '../../../utils/format.js';
 
 const actions = [
   { value: 'write_off', label: 'Write off as expired' },
-  { value: 'return_to_supplier', label: 'Return to supplier' },
+  { value: 'return_to_supplier', label: 'Return to supplier (via the LG store)' },
   { value: 'quarantined', label: 'Quarantine' },
   { value: 'blocked', label: 'Block from use' },
   { value: 'destroyed', label: 'Destroy' }
@@ -95,7 +95,7 @@ export default function BatchActionDrawer({ open, onClose, batch, onDone }) {
           items: [{ batchId: batch.id, quantity: amount, disposition: action }]
         });
         onDone(
-          `Return request ${result.returnRequest.requestNumber} created. Approve it under Adjustments then Returns to take the stock off this batch.`
+          `Return request ${result.returnRequest.requestNumber} created. Approve it under Adjustments then Returns to send the stock to the LG store, who passes it on to the vendor.`
         );
       }
     } catch (submitError) {
@@ -175,7 +175,8 @@ export default function BatchActionDrawer({ open, onClose, batch, onDone }) {
             </p>
           ) : (
             <p className="text-xs text-primary-500">
-              Returns always need approval before the batch status changes.
+              Returns always need approval. An approved return to supplier is sent to the LG store,
+              who passes it on to the vendor.
             </p>
           )}
 

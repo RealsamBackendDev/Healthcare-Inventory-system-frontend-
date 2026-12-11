@@ -27,6 +27,7 @@ export default function DeliveriesPage() {
   const { activeCentre } = useAuth();
   const navigate = useNavigate();
   const [deliveries, setDeliveries] = useState([]);
+  const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -38,12 +39,19 @@ export default function DeliveriesPage() {
   const [note, setNote] = useState('');
   const [receiving, setReceiving] = useState(false);
 
+  const [historyDetail, setHistoryDetail] = useState(null);
+  const [historyDetailLoading, setHistoryDetailLoading] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const result = await lgService.listIncomingDeliveries();
-      setDeliveries(result || []);
+      const [incoming, past] = await Promise.all([
+        lgService.listIncomingDeliveries(),
+        lgService.listDeliveryHistory()
+      ]);
+      setDeliveries(incoming || []);
+      setHistory(past || []);
     } catch (loadError) {
       setError(loadError.message || 'Deliveries could not be loaded.');
     } finally {
@@ -56,6 +64,7 @@ export default function DeliveriesPage() {
   }, [load]);
 
   const openDelivery = async (dispatchId) => {
+    setHistoryDetail(null);
     setSelectedId(dispatchId);
     setDetailLoading(true);
     setError('');
@@ -156,7 +165,7 @@ export default function DeliveriesPage() {
             ? `${formatQuantity(remaining)} is still on the way — record another receipt when it arrives.`
             : result.requisitionClosed
               ? 'The requisition is now complete.'
-              : 'The shortfall stays outstanding so the warehouse can send it again.'
+              : 'The shortfall stays outstanding so the LG store can send it again.'
         }`
       );
       setDelivery(null);
@@ -174,6 +183,29 @@ export default function DeliveriesPage() {
     setSelectedId(null);
     setDelivery(null);
     setLines({});
+  };
+
+  const openHistory = async (dispatchId) => {
+    setSelectedId(null);
+    setDelivery(null);
+    setLines({});
+    setHistoryDetail({ id: dispatchId });
+    setHistoryDetailLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await lgService.getDispatchDelivery(dispatchId);
+      setHistoryDetail(result);
+    } catch (loadError) {
+      setError(loadError.message || 'The delivery could not be loaded.');
+      setHistoryDetail(null);
+    } finally {
+      setHistoryDetailLoading(false);
+    }
+  };
+
+  const closeHistory = () => {
+    setHistoryDetail(null);
   };
 
   return (
@@ -226,7 +258,52 @@ export default function DeliveriesPage() {
           ))}
           {!loading && deliveries.length === 0 ? (
             <li className="px-4 py-8 text-center text-xs text-primary-400">
-              Nothing on the way. Dispatches from the LG warehouse appear here for confirmation.
+              Nothing on the way. Dispatches from the LG store appear here for confirmation.
+            </li>
+          ) : null}
+        </ul>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-sand-200 bg-white">
+        <div className="border-b border-sand-100 px-4 py-3">
+          <h2 className="text-sm font-bold text-primary-900">Past deliveries</h2>
+          <p className="text-xs text-primary-500">Deliveries your facility has already confirmed</p>
+        </div>
+        <ul className="divide-y divide-sand-100">
+          {history.map((item) => (
+            <li key={item.id}>
+              <button
+                type="button"
+                onClick={() => openHistory(item.id)}
+                className={`flex w-full items-start justify-between gap-3 px-4 py-3 text-left transition hover:bg-primary-50 ${
+                  historyDetail?.id === item.id ? 'bg-primary-50' : ''
+                }`}
+              >
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-semibold text-primary-800">
+                    <Check className="h-4 w-4 text-primary-500" aria-hidden="true" />
+                    {item.dispatchNumber}
+                  </p>
+                  <p className="text-xs text-primary-500">
+                    {formatQuantity(item.acceptedQuantity)} of {formatQuantity(item.totalQuantity)} units
+                    accepted
+                    {item.damagedQuantity + item.missingQuantity + item.rejectedQuantity > 0
+                      ? ` · ${formatQuantity(
+                          item.damagedQuantity + item.missingQuantity + item.rejectedQuantity
+                        )} not accepted`
+                      : ''}
+                  </p>
+                  <p className="text-[11px] text-primary-400">
+                    Received {formatDateTime(item.receivedAt)} by {item.receivedByName || 'staff'}
+                  </p>
+                </div>
+                <p className="text-xs text-primary-400">{formatDate(item.dispatchedAt)}</p>
+              </button>
+            </li>
+          ))}
+          {!loading && history.length === 0 ? (
+            <li className="px-4 py-6 text-center text-xs text-primary-400">
+              No confirmed deliveries yet. Dispatches you confirm appear here.
             </li>
           ) : null}
         </ul>
@@ -370,6 +447,99 @@ export default function DeliveriesPage() {
                 <Button onClick={handleReceive} loading={receiving} disabled={!canSubmit}>
                   <Check className="h-4 w-4" aria-hidden="true" />
                   Confirm delivery
+                </Button>
+              </div>
+            </>
+          )}
+        </section>
+      ) : null}
+
+      {historyDetail ? (
+        <section className="mt-4 rounded-2xl border border-sand-200 bg-white p-4">
+          {historyDetailLoading || !historyDetail.dispatchNumber ? (
+            <p className="py-6 text-center text-xs text-primary-400">Loading delivery…</p>
+          ) : (
+            <>
+              <div>
+                <p className="text-sm font-bold text-primary-900">{historyDetail.dispatchNumber}</p>
+                <p className="text-xs text-primary-500">
+                  Dispatched {formatDateTime(historyDetail.dispatchedAt)} · received{' '}
+                  {formatDateTime(historyDetail.receivedAt)} by {historyDetail.receivedByName || 'staff'}
+                </p>
+                {historyDetail.receivedNote ? (
+                  <p className="mt-1 text-xs text-primary-500">Note: {historyDetail.receivedNote}</p>
+                ) : null}
+              </div>
+
+              <ul className="mt-3 space-y-3">
+                {(historyDetail.items || []).map((item) => (
+                  <li key={item.id} className="rounded-xl border border-sand-200 p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-primary-800">
+                          {item.drugName}
+                        </p>
+                        <p className="text-[11px] text-primary-400">
+                          {item.batchNumber || 'No batch'} · exp {formatDate(item.expiryDate)}
+                        </p>
+                      </div>
+                      <p className="whitespace-nowrap text-sm font-bold text-primary-800">
+                        {formatQuantity(item.acceptedQuantity)} of {formatQuantity(item.quantity)}
+                      </p>
+                    </div>
+                    {item.damagedQuantity + item.missingQuantity + item.rejectedQuantity > 0 ? (
+                      <p className="mt-1.5 text-[11px] text-primary-500">
+                        {formatQuantity(item.damagedQuantity)} damaged ·{' '}
+                        {formatQuantity(item.missingQuantity)} missing ·{' '}
+                        {formatQuantity(item.rejectedQuantity)} rejected
+                      </p>
+                    ) : null}
+                    {item.discrepancyReason ? (
+                      <p className="mt-1 text-[11px] italic text-primary-400">
+                        {item.discrepancyReason}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl bg-sand-100 px-3 py-2 text-center sm:grid-cols-4">
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-primary-400">Accepted</p>
+                  <p className="text-sm font-bold text-primary-800">
+                    {formatQuantity(historyDetail.acceptedQuantity)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-primary-400">Damaged</p>
+                  <p className="text-sm font-bold text-primary-800">
+                    {formatQuantity(historyDetail.damagedQuantity)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-primary-400">Missing</p>
+                  <p className="text-sm font-bold text-primary-800">
+                    {formatQuantity(historyDetail.missingQuantity)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] uppercase tracking-wide text-primary-400">Rejected</p>
+                  <p className="text-sm font-bold text-primary-800">
+                    {formatQuantity(historyDetail.rejectedQuantity)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(`/deliveries/${historyDetail.id}/note`)}
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  Delivery note
+                </Button>
+                <Button variant="outline" onClick={closeHistory}>
+                  Close
                 </Button>
               </div>
             </>
