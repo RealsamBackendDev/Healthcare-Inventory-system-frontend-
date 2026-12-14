@@ -52,6 +52,25 @@ import LgRfqPage from '../features/lg/LgRfqPage.jsx';
 import LgDirectPurchasesPage from '../features/lg/LgDirectPurchasesPage.jsx';
 import LgProcurementControlsPage from '../features/lg/LgProcurementControlsPage.jsx';
 import LgFacilityAccountsPage from '../features/lg/LgFacilityAccountsPage.jsx';
+import StateOverviewPage from '../features/state/StateOverviewPage.jsx';
+import StateLgComparisonPage from '../features/state/StateLgComparisonPage.jsx'
+import StateShortagesPage from '../features/state/StateShortagesPage.jsx'
+import StateConsumptionPage from '../features/state/StateConsumptionPage.jsx'
+import StateFulfilmentPage from '../features/state/StateFulfilmentPage.jsx';
+import StateExpiryPage from '../features/state/StateExpiryPage.jsx';
+import StateExcessPage from '../features/state/StateExcessPage.jsx';
+import StateDataQualityPage from '../features/state/StateDataQualityPage.jsx';
+import StateForecastPage from '../features/state/StateForecastPage.jsx';
+import StateAdvicePage from '../features/state/StateAdvicePage.jsx';
+import StateAlertsPage from '../features/state/StateAlertsPage.jsx';
+import StateCoordinationPage from '../features/state/StateCoordinationPage.jsx';
+import StateScenariosPage from '../features/state/StateScenariosPage.jsx';
+import StateGovernancePage from '../features/state/StateGovernancePage.jsx';
+import StateReportsPage from '../features/state/StateReportsPage.jsx';
+import StateDrilldownPage from '../features/state/StateDrilldownPage.jsx';
+import StatePilotPage from '../features/state/StatePilotPage.jsx';
+import StateDrugPage from '../features/state/StateDrugPage.jsx';
+import LgCoordinationPage from '../features/lg/LgCoordinationPage.jsx';
 import FacilityAccountPage from '../features/account/FacilityAccountPage.jsx';
 import TransferRequestsPage from '../features/transfers/TransferRequestsPage.jsx';
 import DamagePage from '../features/damage/DamagePage.jsx';
@@ -98,6 +117,25 @@ export default function AppRoutes() {
         <Route path="/lg/direct-purchases" element={<LgDirectPurchasesPage />} />
         <Route path="/lg/papers" element={<LgProcurementControlsPage />} />
         <Route path="/lg/facility-accounts" element={<LgFacilityAccountsPage />} />
+        <Route path="/lg/state-overview" element={<StateOverviewPage />} />
+        <Route path="/lg/state-comparison" element={<StateLgComparisonPage />} />
+        <Route path="/lg/state-shortages" element={<StateShortagesPage />} />
+        <Route path="/lg/state-consumption" element={<StateConsumptionPage />} />
+        <Route path="/lg/state-fulfilment" element={<StateFulfilmentPage />} />
+        <Route path="/lg/state-expiry" element={<StateExpiryPage />} />
+        <Route path="/lg/state-excess" element={<StateExcessPage />} />
+        <Route path="/lg/state-data-quality" element={<StateDataQualityPage />} />
+        <Route path="/lg/state-forecast" element={<StateForecastPage />} />
+        <Route path="/lg/state-advice" element={<StateAdvicePage />} />
+        <Route path="/lg/state-alerts" element={<StateAlertsPage />} />
+        <Route path="/lg/state-coordination" element={<StateCoordinationPage />} />
+        <Route path="/lg/state-scenarios" element={<StateScenariosPage />} />
+        <Route path="/lg/state-governance" element={<StateGovernancePage />} />
+        <Route path="/lg/state-reports" element={<StateReportsPage />} />
+        <Route path="/lg/state-drilldown" element={<StateDrilldownPage />} />
+        <Route path="/lg/state-pilot" element={<StatePilotPage />} />
+        <Route path="/lg/state-drugs" element={<StateDrugPage />} />
+        <Route path="/lg/coordination" element={<LgCoordinationPage />} />
         <Route path="/vendor" element={<VendorStockPage />} />
         <Route path="/vendor/requests" element={<VendorPortalRequestsPage />} />
         <Route path="/vendor/rfqs" element={<VendorRfqsPage />} />

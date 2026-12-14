@@ -46,7 +46,11 @@ export const PERMISSIONS = {
   VENDOR_REQUESTS_APPROVE: 'vendor_requests.approve',
   VENDOR_PORTAL_REQUESTS_VIEW: 'vendor_portal.requests_view',
   VENDOR_PORTAL_REQUESTS_RESPOND: 'vendor_portal.requests_respond',
-  FACILITY_ACCOUNTS_VIEW: 'facility_accounts.view'
+  FACILITY_ACCOUNTS_VIEW: 'facility_accounts.view',
+  STATE_ANALYTICS_VIEW: 'state_analytics.view',
+  STATE_ANALYTICS_REFRESH: 'state_analytics.refresh',
+  STATE_ANALYTICS_DRILLDOWN: 'state_analytics.drilldown',
+  STATE_ANALYTICS_GOVERN: 'state_analytics.govern'
 };
 
 export const ROLES = {

@@ -4,12 +4,19 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
+  Boxes,
   Building2,
+  CalendarClock,
+  CalendarRange,
+  ClipboardCheck,
   Handshake,
   ClipboardList,
   FileSearch,
   FolderOpen,
   FileText,
+  FlaskConical,
+  Globe,
+  LineChart,
   AlertTriangle,
   LayoutDashboard,
   Layers,
@@ -17,9 +24,13 @@ import {
   Menu,
   Pill,
   RefreshCw,
+  Scale,
   ScrollText,
   ShoppingBag,
+  ShieldAlert,
   ShoppingCart,
+  Target,
+  TrendingUp,
   Truck,
   Undo2,
   Users,
@@ -37,7 +48,123 @@ import { PERMISSIONS } from '../../utils/permissions.js';
 const groups = [
   {
     label: 'Overview',
-    items: [{ to: '/lg', label: 'Overview', icon: LayoutDashboard, end: true }]
+    items: [
+      { to: '/lg', label: 'Overview', icon: LayoutDashboard, end: true },
+      { to: '/lg/coordination', label: 'State requests', icon: Handshake }
+    ]
+  },
+  {
+    label: 'State',
+    items: [
+      {
+        to: '/lg/state-overview',
+        label: 'State overview',
+        icon: Globe,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-comparison',
+        label: 'LG comparison',
+        icon: LineChart,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-shortages',
+        label: 'Stockouts',
+        icon: AlertTriangle,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-consumption',
+        label: 'Consumption',
+        icon: TrendingUp,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-fulfilment',
+        label: 'Demand fulfilment',
+        icon: Target,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-expiry',
+        label: 'Expiry risk',
+        icon: CalendarClock,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-excess',
+        label: 'Excess stock',
+        icon: Boxes,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-data-quality',
+        label: 'Data quality',
+        icon: ShieldAlert,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-forecast',
+        label: 'Demand forecast',
+        icon: CalendarRange,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-advice',
+        label: 'Advice',
+        icon: ClipboardCheck,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-alerts',
+        label: 'Alerts',
+        icon: Bell,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-coordination',
+        label: 'Coordination',
+        icon: Handshake,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-scenarios',
+        label: 'Scenarios',
+        icon: FlaskConical,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-governance',
+        label: 'Governance',
+        icon: Scale,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-reports',
+        label: 'Reports',
+        icon: FileText,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-drilldown',
+        label: 'Drill-down',
+        icon: FileSearch,
+        permission: PERMISSIONS.STATE_ANALYTICS_DRILLDOWN
+      },
+      {
+        to: '/lg/state-pilot',
+        label: 'Pilot readiness',
+        icon: ClipboardCheck,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      },
+      {
+        to: '/lg/state-drugs',
+        label: 'Drug detail',
+        icon: Pill,
+        permission: PERMISSIONS.STATE_ANALYTICS_VIEW
+      }
+    ]
   },
   {
     label: 'Supply',
